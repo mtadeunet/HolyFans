@@ -57,7 +57,13 @@ PSP Hosted Checkout**:
     client;
   - creates a Checkout Session describing the validated Cart and the
     fulfillment details the PSP must collect (shipping address and shipping
-    options, so total cost is shown before payment);
+    options, so total cost is shown before payment); because Checkout
+    Sessions cannot scope shipping options per country, the shopper
+    declares the destination country on the purchase surface before the
+    Session is created — `allowed_countries` is locked to that single
+    country so the PSP enforces the collected address matches, and the
+    Session carries only that country's rate (the Portugal tier for PT,
+    the Europe tier for every other allowed country);
   - resolves the origin of every URL the Session hands the PSP — the
     shopper's post-payment return destinations and the Storefront asset
     references embedded in line items — server-side and deployment-aware:
@@ -226,6 +232,11 @@ PSP Hosted Checkout**:
   emails are served by the single enumerated signature-verified
   receiver ADR 00-015 admits to the ADR 00-002 boundary for that
   purpose alone.
+- **Both shipping rates offered to every allowed country (shopper
+  self-selects the matching label)** — Rejected, superseded: it trusted the
+  shopper to pick the honest rate label; the pre-declared destination
+  country locks the Session to one country and one rate, which the PSP
+  enforces at address collection.
 - **Self-hosted commerce (WooCommerce or similar)** — Rejected: introduces a
   server, database, security patching, and plugin maintenance — the opposite
   of the low-operations hybrid model in ADR 00-002.

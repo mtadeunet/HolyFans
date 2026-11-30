@@ -46,9 +46,7 @@ const firstMediaSlotLink = (page: Page) =>
   // raised Media Slot and never receives the click. Same selector
   // convention as `feed.spec.ts`.
   page
-    .locator(
-      'article[id^="post-"] a[href$="/checkout"]:has(div.aspect-square)'
-    )
+    .locator('article[id^="post-"] a[href$="/checkout"]:has(div.aspect-square)')
     .first();
 /** The Feed Shell's Nav Rail — the only `aside` holding a `#feed` brand anchor. */
 const navRail = (page: Page) =>
@@ -103,6 +101,7 @@ test.describe('checkout flow (flag enabled)', () => {
       data: {
         items: [{ variantId: 'nsr-male-m', quantity: 1 }],
         locale: 'en',
+        shippingCountry: 'PT',
         attemptId: `e2e-removed-${Date.now()}`,
       },
     });
@@ -121,6 +120,7 @@ test.describe('checkout flow (flag enabled)', () => {
       data: {
         items: [{ variantId: 'nsr-female-m', quantity: 99 }],
         locale: 'en',
+        shippingCountry: 'PT',
         attemptId: `e2e-overcap-${Date.now()}`,
       },
     });
@@ -143,6 +143,7 @@ test.describe('checkout flow (flag enabled)', () => {
       data: {
         items: [{ variantId: 'nsr-female-m', quantity: 1 }],
         locale: 'en',
+        shippingCountry: 'PT',
         attemptId: `e2e-nokey-${Date.now()}`,
       },
     });

@@ -16,6 +16,7 @@ import type {
   CartCorrection,
   CartDriftReason,
 } from '@/lib/checkout-validation';
+import { SHIPPING_COUNTRIES } from '@/lib/shipping';
 import { formatPrice } from '@/lib/utils';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
@@ -106,6 +107,11 @@ export default function BuyNow({
       ).size
   );
   const [quantity, setQuantity] = useState(1);
+  // Shopper-declared destination country (ADR 00-004): the Session's
+  // `allowed_countries` locks to it and only its rate is offered —
+  // it selects the server-side rate, never a price. Defaults to the
+  // primary market.
+  const [shippingCountry, setShippingCountry] = useState('PT');
   const [isProcessing, setIsProcessing] = useState(false);
   const [failure, setFailure] = useState<CheckoutFailure | null>(null);
   // Pre-order capture state (ADR 00-010): the email being captured, an
@@ -208,6 +214,15 @@ export default function BuyNow({
   // state.
   const purchasable = isVariantPurchasable(variant, stockFlags);
 
+  // Destination countries for the shipping-country select, sorted by
+  // their localized label in the shopper's Locale.
+  const countryOptions = [...SHIPPING_COUNTRIES].sort((a, b) =>
+    t(`shipping.countries.${a}`).localeCompare(
+      t(`shipping.countries.${b}`),
+      locale
+    )
+  );
+
   /**
    * Correct the local Cart to match Product Data using the handler's
    * corrections: `over_cap` clamps (a `maxQuantity` of `0` removes the
@@ -258,6 +273,7 @@ export default function BuyNow({
         body: JSON.stringify({
           items: [{ variantId: variant.id, quantity }],
           locale: locale === 'pt' ? 'pt' : 'en',
+          shippingCountry,
           attemptId,
         }),
       });
@@ -593,6 +609,31 @@ export default function BuyNow({
               </div>
             )}
 
+            {/* Destination-country declaration (ADR 00-004): the
+                shopper picks the destination before the Session is
+                created — `allowed_countries` locks to it and the
+                Session carries only that country's rate. Purchase-only
+                like the quantity stepper: a country is meaningless to
+                the Pre-order capture. */}
+            {purchasable && (
+              <label className="block space-y-3">
+                <span className="block text-sm font-semibold text-text-primary">
+                  {t('shipping.country_label')}
+                </span>
+                <select
+                  value={shippingCountry}
+                  onChange={(event) => setShippingCountry(event.target.value)}
+                  className="h-12 w-full rounded-lg border-2 border-border bg-background px-4 text-text-primary outline-none transition focus:border-primary"
+                >
+                  {countryOptions.map((country) => (
+                    <option key={country} value={country}>
+                      {t(`shipping.countries.${country}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             {/* Cart/Product-Data divergence — "cart updated, review
                 changes" (ADR 00-004). */}
             {failure?.kind === 'drift' && (
@@ -757,7 +798,6 @@ export default function BuyNow({
                 )}
               </div>
             )}
-
           </form>
         </div>
       </div>

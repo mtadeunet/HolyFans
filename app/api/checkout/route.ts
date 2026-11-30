@@ -11,9 +11,9 @@ import {
 import { locales, type Locale } from '@/lib/i18n';
 import { isPurchaseSurfaceEnabled } from '@/lib/purchase-surface';
 import {
-  COMPLIMENTARY_SHIPPING_OPTIONS,
+  complimentaryShippingOptionForCountry,
   SHIPPING_COUNTRIES,
-  SHIPPING_OPTIONS,
+  shippingOptionForCountry,
 } from '@/lib/shipping';
 import { getSiteConfig } from '@/lib/site-config-server';
 import { getStripeClient } from '@/lib/stripe';
@@ -60,11 +60,15 @@ const STRIPE_PRICE_IDS: Record<string, string | undefined> = {
 /**
  * JSON body the client posts: Cart lines (identifiers + quantities only —
  * prices are NEVER taken from the client, ADR 00-004), the shopper's
- * Locale, and an idempotency key unique per checkout attempt.
+ * Locale, the shopper-declared destination country the Session locks
+ * `allowed_countries` to — it selects which server-side rate applies,
+ * it never carries a price — and an idempotency key unique per checkout
+ * attempt.
  */
 interface CheckoutRequestBody {
   items: CheckoutLineInput[];
   locale: Locale;
+  shippingCountry: string;
   attemptId: string;
 }
 
@@ -105,6 +109,18 @@ function parseBody(body: unknown): CheckoutRequestBody | null {
   if (
     typeof candidate.locale !== 'string' ||
     !(locales as readonly string[]).includes(candidate.locale)
+  ) {
+    return null;
+  }
+
+  // The declared destination country must be one shipping is offered
+  // to — a 2-letter code in `SHIPPING_COUNTRIES`. It only selects which
+  // server-side rate applies; anything malformed or unsupported fails
+  // the request closed like any other malformed field.
+  if (
+    typeof candidate.shippingCountry !== 'string' ||
+    candidate.shippingCountry.length !== 2 ||
+    !SHIPPING_COUNTRIES.includes(candidate.shippingCountry)
   ) {
     return null;
   }
@@ -218,9 +234,9 @@ export async function POST(request: NextRequest) {
    * Implements ADR 00-004: Commerce and Checkout - amounts derive only
    * from server-side Product Data — and ADR 03-003: Promotion Bar -
    * "the checkout swap": a server-validated subtotal at/above
-   * `siteConfig.shipping.freeShippingThresholdCents` upgrades both
-   * shipping options to the complimentary pair (amount 0, same
-   * delivery estimates) — the fulfillment of the `belowFreeShipping`
+   * `siteConfig.shipping.freeShippingThresholdCents` upgrades the
+   * country's shipping option to its complimentary variant (amount 0,
+   * same delivery estimate) — the fulfillment of the `belowFreeShipping`
    * offer the Promotion Bar advertises off the same Site Config value.
    * A threshold of `0` disables the swap.
    *
@@ -237,9 +253,9 @@ export async function POST(request: NextRequest) {
   const complimentary =
     siteConfig.shipping.freeShippingThresholdCents > 0 &&
     subtotalCents >= siteConfig.shipping.freeShippingThresholdCents;
-  const shippingOptions = complimentary
-    ? COMPLIMENTARY_SHIPPING_OPTIONS
-    : SHIPPING_OPTIONS;
+  const shippingOption = complimentary
+    ? complimentaryShippingOptionForCountry(body.shippingCountry)
+    : shippingOptionForCountry(body.shippingCountry);
 
   // Absolute URLs are resolved server-side with per-deployment
   // precedence: `NEXT_PUBLIC_BASE_URL` > the server-only `VERCEL_URL`
@@ -272,8 +288,11 @@ export async function POST(request: NextRequest) {
    * accountant outside the PSP.
    *
    * Note (owner decision): Checkout Sessions cannot scope shipping
-   * options per country — both rates are offered to every allowed
-   * country; the shopper picks the matching label (see lib/shipping.ts).
+   * options per country, so the shopper declares the destination
+   * country on the purchase surface before the Session is created —
+   * `allowed_countries` is locked to that single country (Stripe then
+   * enforces that the collected address matches it) and the Session
+   * carries only that country's rate (see lib/shipping.ts).
    */
   const params: Stripe.Checkout.SessionCreateParams = {
     mode: 'payment',
@@ -323,12 +342,11 @@ export async function POST(request: NextRequest) {
           };
     }),
     shipping_address_collection: {
-      allowed_countries: SHIPPING_COUNTRIES.map(
-        (country) =>
-          country as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry
-      ),
+      allowed_countries: [
+        body.shippingCountry as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry,
+      ],
     },
-    shipping_options: shippingOptions.map((option) => ({
+    shipping_options: [shippingOption].map((option) => ({
       shipping_rate_data: {
         display_name: option.displayName,
         type: 'fixed_amount',

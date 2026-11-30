@@ -16,9 +16,12 @@
  * Also covers the strict Admin Console write path — `saveSiteConfig`
  * rejects non-JSON, non-array, and partially-invalid campaign documents
  * before persisting (fail-loud for the operator, fail-safe for the
- * visitor) — and the checkout Route Handler's complimentary-shipping
- * swap at the Site Config free-shipping threshold, the server-side
- * enforcement the bar's `{remaining}` promise keys on.
+ * visitor) — and the checkout Route Handler's shipping model: the
+ * Session locks `allowed_countries` to the shopper-declared destination
+ * country and carries only its rate, with the complimentary-shipping
+ * swap applying per country at the Site Config free-shipping
+ * threshold, the server-side enforcement the bar's `{remaining}`
+ * promise keys on.
  */
 import { NextRequest } from 'next/server';
 import type Stripe from 'stripe';
@@ -42,8 +45,9 @@ import {
   type PromotionContext,
 } from '@/lib/promotions';
 import {
+  complimentaryShippingOptionForCountry,
   FREE_SHIPPING_THRESHOLD_CENTS,
-  SHIPPING_OPTIONS,
+  shippingOptionForCountry,
 } from '@/lib/shipping';
 import { DEFAULT_SITE_CONFIG } from '@/lib/site-config';
 import { formatPrice } from '@/lib/utils';
@@ -838,31 +842,55 @@ describe('saveSiteConfig — strict promotion.campaigns validation', () => {
 /**
  * Implements ADR 03-003: Promotion Bar — "Free-shipping truthfulness":
  * when the server-validated subtotal reaches the Site Config
- * free-shipping threshold the checkout Route Handler swaps both
- * shipping options for complimentary (amount-0) ones, so the bar's
- * `{remaining}` message is enforced at Session creation — never
- * decorative. The PSP client is stubbed at the `getStripeClient`
- * boundary and Site Config at `getSiteConfig`; the handler's
- * validation and swap arithmetic run for real.
+ * free-shipping threshold the checkout Route Handler swaps the
+ * country's shipping option for its complimentary (amount-0) variant,
+ * so the bar's `{remaining}` message is enforced at Session creation —
+ * never decorative.
+ *
+ * Implements ADR 00-004: Commerce and Checkout — the shopper declares
+ * the destination country before the Session is created; the Session's
+ * `allowed_countries` locks to that single country and carries only its
+ * rate, and a missing, malformed, or unsupported `shippingCountry`
+ * fails the request closed like any other malformed field. The PSP
+ * client is stubbed at the `getStripeClient` boundary and Site Config
+ * at `getSiteConfig`; the handler's validation and swap arithmetic run
+ * for real.
  */
-describe('checkout Route Handler — complimentary shipping swap', () => {
-  const checkoutRequest = (quantity: number): NextRequest =>
-    new NextRequest('http://localhost/api/checkout', {
+describe('checkout Route Handler — shipping options', () => {
+  let requestCounter = 0;
+  const checkoutRequest = (
+    quantity: number,
+    overrides: Record<string, unknown> = {}
+  ): NextRequest => {
+    requestCounter += 1;
+    return new NextRequest('http://localhost/api/checkout', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        // A unique client IP per request keeps the handler's shared
+        // per-IP rate window out of these assertions.
+        'x-forwarded-for': `10.9.0.${requestCounter}`,
+      },
       body: JSON.stringify({
         items: [{ variantId: 'nsr-female-m', quantity }],
         locale: 'en',
-        attemptId: `unit-checkout-${quantity}`,
+        attemptId: `unit-checkout-${requestCounter}`,
+        shippingCountry: 'PT',
+        ...overrides,
       }),
     });
+  };
+
+  const sessionParamsOf = (): Stripe.Checkout.SessionCreateParams | undefined =>
+    sessionCreate.mock.calls[0]?.[0] as
+      Stripe.Checkout.SessionCreateParams | undefined;
 
   const shippingOptionsOf =
-    (): Stripe.Checkout.SessionCreateParams.ShippingOption[] => {
-      const params = sessionCreate.mock.calls[0][0] as
-        Stripe.Checkout.SessionCreateParams | undefined;
-      return params?.shipping_options ?? [];
-    };
+    (): Stripe.Checkout.SessionCreateParams.ShippingOption[] =>
+      sessionParamsOf()?.shipping_options ?? [];
+
+  const allowedCountriesOf = (): string[] | undefined =>
+    sessionParamsOf()?.shipping_address_collection?.allowed_countries;
 
   beforeEach(() => {
     vi.stubEnv('PURCHASE_SURFACE_ENABLED', 'true');
@@ -876,34 +904,108 @@ describe('checkout Route Handler — complimentary shipping swap', () => {
     vi.unstubAllEnvs();
   });
 
-  it('keeps the configured shipping rates below the threshold', async () => {
+  it('keeps the configured shipping rate below the threshold', async () => {
     // One item = 9000 cents < 10000 (the default Site Config
     // threshold) — paid shipping survives.
     const response = await checkoutPost(checkoutRequest(1));
     expect(response.status).toBe(200);
     const options = shippingOptionsOf();
-    expect(
-      options.map((option) => option.shipping_rate_data?.fixed_amount?.amount)
-    ).toEqual(SHIPPING_OPTIONS.map((option) => option.amountCents));
-    expect(
-      options.map((option) => option.shipping_rate_data?.display_name)
-    ).toEqual(SHIPPING_OPTIONS.map((option) => option.displayName));
+    const expected = shippingOptionForCountry('PT');
+    expect(options).toHaveLength(1);
+    expect(options[0]?.shipping_rate_data?.fixed_amount?.amount).toBe(
+      expected.amountCents
+    );
+    expect(options[0]?.shipping_rate_data?.display_name).toBe(
+      expected.displayName
+    );
   });
 
-  it('swaps every shipping option to complimentary at/above the threshold', async () => {
+  it('swaps the shipping option to complimentary at/above the threshold', async () => {
     // Two items = 18000 cents >= 10000 — the promise the bar advertises.
     const response = await checkoutPost(checkoutRequest(2));
     expect(response.status).toBe(200);
     const options = shippingOptionsOf();
-    expect(options).toHaveLength(SHIPPING_OPTIONS.length);
-    for (const option of options) {
-      expect(option.shipping_rate_data?.fixed_amount?.amount).toBe(0);
-      expect(option.shipping_rate_data?.display_name).toContain(
-        'Complimentary'
-      );
-      // Delivery estimates are preserved — only the rate changes.
-      expect(option.shipping_rate_data?.delivery_estimate).toBeDefined();
+    expect(options).toHaveLength(1);
+    const option = options[0];
+    expect(option?.shipping_rate_data?.fixed_amount?.amount).toBe(0);
+    expect(option?.shipping_rate_data?.display_name).toContain('Complimentary');
+    // The delivery estimate is preserved — only the rate changes.
+    expect(option?.shipping_rate_data?.delivery_estimate).toBeDefined();
+  });
+
+  // Implements ADR 00-004: the shopper-declared `shippingCountry` is
+  // validated like every other body field — malformed or unsupported
+  // input fails the request closed before any Session is created.
+  it.each<[string, Record<string, unknown>]>([
+    ['missing', { shippingCountry: undefined }],
+    ['non-string', { shippingCountry: 7 }],
+    ['unsupported', { shippingCountry: 'US' }],
+    ['malformed length', { shippingCountry: 'PRT' }],
+  ])(
+    'answers 400 invalid_request when shippingCountry is %s',
+    async (_label, overrides) => {
+      const response = await checkoutPost(checkoutRequest(1, overrides));
+      expect(response.status).toBe(400);
+      const body = (await response.json()) as { error: string };
+      expect(body.error).toBe('invalid_request');
+      expect(sessionCreate).not.toHaveBeenCalled();
     }
+  );
+
+  // Implements ADR 00-004: `allowed_countries` locks the Session to the
+  // declared country — Stripe then enforces the collected address
+  // matches — and only that country's rate is offered.
+  it('locks the Session to Portugal and offers only the Portugal rate', async () => {
+    const response = await checkoutPost(
+      checkoutRequest(1, { shippingCountry: 'PT' })
+    );
+    expect(response.status).toBe(200);
+    expect(allowedCountriesOf()).toEqual(['PT']);
+    const options = shippingOptionsOf();
+    const expected = shippingOptionForCountry('PT');
+    expect(options).toHaveLength(1);
+    expect(options[0]?.shipping_rate_data?.display_name).toBe(
+      expected.displayName
+    );
+    expect(options[0]?.shipping_rate_data?.fixed_amount?.amount).toBe(
+      expected.amountCents
+    );
+  });
+
+  it('locks the Session to a non-PT EU country and offers only the Europe rate', async () => {
+    const response = await checkoutPost(
+      checkoutRequest(1, { shippingCountry: 'DE' })
+    );
+    expect(response.status).toBe(200);
+    expect(allowedCountriesOf()).toEqual(['DE']);
+    const options = shippingOptionsOf();
+    const expected = shippingOptionForCountry('DE');
+    expect(options).toHaveLength(1);
+    expect(options[0]?.shipping_rate_data?.display_name).toBe(
+      expected.displayName
+    );
+    expect(options[0]?.shipping_rate_data?.fixed_amount?.amount).toBe(
+      expected.amountCents
+    );
+  });
+
+  // Implements ADR 03-003: the complimentary swap resolves per country —
+  // a non-PT destination above the threshold carries only its
+  // complimentary Europe variant, not the whole pair.
+  it('applies the complimentary swap per country at/above the threshold', async () => {
+    const response = await checkoutPost(
+      checkoutRequest(2, { shippingCountry: 'DE' })
+    );
+    expect(response.status).toBe(200);
+    expect(allowedCountriesOf()).toEqual(['DE']);
+    const options = shippingOptionsOf();
+    const expected = complimentaryShippingOptionForCountry('DE');
+    expect(options).toHaveLength(1);
+    expect(options[0]?.shipping_rate_data?.fixed_amount?.amount).toBe(0);
+    expect(options[0]?.shipping_rate_data?.display_name).toBe(
+      expected.displayName
+    );
+    expect(options[0]?.shipping_rate_data?.delivery_estimate).toBeDefined();
   });
 
   // Implements ADR 03-003: the swap keys on
