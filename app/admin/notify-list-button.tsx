@@ -61,8 +61,7 @@ export default function NotifyListButton({
       {status?.ok === true && (
         <span className="text-xs text-green-700" role="status">
           Sent {status.sent}
-          {status.failed > 0 && ` · ${status.failed} failed (kept for retry)`}
-          .
+          {status.failed > 0 && ` · ${status.failed} failed (kept for retry)`}.
         </span>
       )}
       {status && status.ok === false && (

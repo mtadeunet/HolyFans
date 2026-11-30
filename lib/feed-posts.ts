@@ -163,10 +163,7 @@ export function interleaveInterstitials<P, I extends { id: string }>(
     out.push({ kind: 'post', item: post });
     // After every third scroll post the cycle hands out the next
     // interstitial in authored order, wrapping at the end of the set.
-    if (
-      (index + 1) % INTERSTITIAL_STRIDE === 0 &&
-      interstitials.length > 0
-    ) {
+    if ((index + 1) % INTERSTITIAL_STRIDE === 0 && interstitials.length > 0) {
       const item = interstitials[cursor % interstitials.length];
       const occurrence = occurrences.get(item.id) ?? 0;
       occurrences.set(item.id, occurrence + 1);

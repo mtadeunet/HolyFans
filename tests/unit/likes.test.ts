@@ -113,9 +113,7 @@ describe('parseLikeToggleBody', () => {
   it.each(FEED_POSTS.map((post) => post.id))(
     'accepts the real post id %s',
     (postId) => {
-      expect(
-        parseLikeToggleBody({ ...valid, postId })
-      ).not.toBeNull();
+      expect(parseLikeToggleBody({ ...valid, postId })).not.toBeNull();
     }
   );
 

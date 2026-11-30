@@ -329,9 +329,7 @@ describe('saveProfile (ADR 03-004)', () => {
   it('an empty alt override stores nothing — absent means "fall back to the display name"', async () => {
     const result = await saveProfile(
       rawProfile({
-        posts: [
-          submittedPost({ likes: 1, alt: { pt: '', en: '' } }),
-        ],
+        posts: [submittedPost({ likes: 1, alt: { pt: '', en: '' } })],
       })
     );
     expect(result).toEqual({ ok: true });
@@ -460,14 +458,17 @@ describe('saveOrder (ADR 00-015)', () => {
     ['a whitespace string', '   '],
     ['a non-string', 42],
     ['null', null],
-  ])('rejects %s as the session id before touching the store', async (_label, sessionId) => {
-    const result = await saveOrder(sessionId as unknown as string, {
-      status: 'processing',
-    });
-    expect(result).toEqual({ ok: false, error: 'Unknown order' });
-    expect(getManagedStoreMock).not.toHaveBeenCalled();
-    expect(updateOrderMock).not.toHaveBeenCalled();
-  });
+  ])(
+    'rejects %s as the session id before touching the store',
+    async (_label, sessionId) => {
+      const result = await saveOrder(sessionId as unknown as string, {
+        status: 'processing',
+      });
+      expect(result).toEqual({ ok: false, error: 'Unknown order' });
+      expect(getManagedStoreMock).not.toHaveBeenCalled();
+      expect(updateOrderMock).not.toHaveBeenCalled();
+    }
+  );
 
   it('reports an unconfigured store without writing', async () => {
     getManagedStoreMock.mockReturnValue(null);

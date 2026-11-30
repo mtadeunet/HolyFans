@@ -420,8 +420,8 @@ export default function ProfilesSection({
       <p className="mb-4 text-sm text-text-secondary">
         Model profiles — an enabled profile publishes at{' '}
         <code>/u/&lt;slug&gt;</code> and mixes its posts into the landing feed
-        after the authored posts. Posts are the folder&apos;s image files:
-        drop an image into <code>public/images/profiles/&lt;slug&gt;/</code> to
+        after the authored posts. Posts are the folder&apos;s image files: drop
+        an image into <code>public/images/profiles/&lt;slug&gt;/</code> to
         publish it (a <code>&lt;name&gt;.txt</code> sidecar with{' '}
         <code>[PT]</code>/<code>[EN]</code> sections supplies its caption), and
         uncheck Visible to hide one without deleting it.

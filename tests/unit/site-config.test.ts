@@ -353,9 +353,7 @@ describe('normalizeSiteConfig', () => {
     });
     const shared = config.emails.shared.pt;
     // Shared fields are multi-line — text and `{image:…}` tags compose.
-    expect(shared?.headerText).toBe(
-      '{image:/logo/logo-full.png}\nCabeçalho'
-    );
+    expect(shared?.headerText).toBe('{image:/logo/logo-full.png}\nCabeçalho');
     expect(shared?.footerText).toBe('Linha um\nLinha dois');
     // Legacy image-URL and unknown keys drop via the field whitelist.
     expect(shared && 'headerImageUrls' in shared).toBe(false);

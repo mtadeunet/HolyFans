@@ -108,10 +108,7 @@ function makeStore(preHeldKeys: string[] = []) {
       }
     }),
     zadd: vi.fn(
-      async (
-        key: string,
-        scoreMember: { score: number; member: string }
-      ) => {
+      async (key: string, scoreMember: { score: number; member: string }) => {
         const zset = zsets.get(key) ?? new Map<string, number>();
         const added = zset.has(scoreMember.member) ? 0 : 1;
         zset.set(scoreMember.member, scoreMember.score);
@@ -581,8 +578,7 @@ describe('POST /api/webhooks/stripe — Order Ledger (ADR 00-015)', () => {
     );
     await POST(makeRequest());
     expect(
-      JSON.parse(store.docs.get(`order:${SESSION_ID}`) as string)
-        .paymentStatus
+      JSON.parse(store.docs.get(`order:${SESSION_ID}`) as string).paymentStatus
     ).toBe('unpaid');
 
     // Settlement refreshes the document to paid; the index stays
@@ -593,8 +589,7 @@ describe('POST /api/webhooks/stripe — Order Ledger (ADR 00-015)', () => {
     const response = await POST(makeRequest());
     expect(response.status).toBe(200);
     expect(
-      JSON.parse(store.docs.get(`order:${SESSION_ID}`) as string)
-        .paymentStatus
+      JSON.parse(store.docs.get(`order:${SESSION_ID}`) as string).paymentStatus
     ).toBe('paid');
     expect(store.zadd).toHaveBeenCalledTimes(2);
     expect(store.zsets.get('orders')?.size).toBe(1);
@@ -624,8 +619,7 @@ describe('POST /api/webhooks/stripe — Order Ledger (ADR 00-015)', () => {
     stripeClient.checkout.sessions.retrieve.mockResolvedValue(makeSession());
     await POST(makeRequest());
     expect(
-      JSON.parse(store.docs.get(`order:${SESSION_ID}`) as string)
-        .paymentStatus
+      JSON.parse(store.docs.get(`order:${SESSION_ID}`) as string).paymentStatus
     ).toBe('paid');
 
     // A late-arriving `completed` whose retrieve still reports the

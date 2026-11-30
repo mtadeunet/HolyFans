@@ -44,10 +44,7 @@ export type SectionKey =
 // Inbound Contact Surface. Both simply leave the union — normalization
 // already ignores unknown keys.
 export type ChromeKey =
-  | 'header'
-  | 'footer'
-  | 'mobileStickyCta'
-  | 'promotionBar';
+  'header' | 'footer' | 'mobileStickyCta' | 'promotionBar';
 
 export type SiteSections = Record<SectionKey, boolean> & {
   qrcoderedirect: string;

@@ -167,10 +167,7 @@ export async function POST(request: NextRequest) {
   const stripe = getStripeClient();
   const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   if (!stripe || !secret) {
-    return NextResponse.json(
-      { error: 'webhook_unavailable' },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: 'webhook_unavailable' }, { status: 503 });
   }
 
   const signature = request.headers.get('stripe-signature');
@@ -238,10 +235,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('[webhooks/stripe] session retrieve failed:', error);
-    return NextResponse.json(
-      { error: 'webhook_unavailable' },
-      { status: 502 }
-    );
+    return NextResponse.json({ error: 'webhook_unavailable' }, { status: 502 });
   }
 
   // Implements ADR 00-015 (the Order Ledger): the write is
@@ -251,14 +245,8 @@ export async function POST(request: NextRequest) {
   try {
     await persistOrder(store, session, event.type);
   } catch (error) {
-    console.error(
-      '[webhooks/stripe] order ledger persist failed:',
-      error
-    );
-    return NextResponse.json(
-      { error: 'webhook_unavailable' },
-      { status: 502 }
-    );
+    console.error('[webhooks/stripe] order ledger persist failed:', error);
+    return NextResponse.json({ error: 'webhook_unavailable' }, { status: 502 });
   }
 
   // The order is on the Order Ledger now; without a delivery channel
@@ -346,19 +334,13 @@ export async function POST(request: NextRequest) {
     // Store failure mid-event: already-claimed markers hold, so the
     // PSP's retry only re-attempts the unclaimed kinds.
     console.error('[webhooks/stripe] event handling failed:', error);
-    return NextResponse.json(
-      { error: 'webhook_unavailable' },
-      { status: 502 }
-    );
+    return NextResponse.json({ error: 'webhook_unavailable' }, { status: 502 });
   }
 
   // A failed send released its marker for the PSP's retry — answer
   // 502 so the retry actually comes.
   if (outcomes.includes('failed')) {
-    return NextResponse.json(
-      { error: 'webhook_unavailable' },
-      { status: 502 }
-    );
+    return NextResponse.json({ error: 'webhook_unavailable' }, { status: 502 });
   }
   return NextResponse.json({ ok: true });
 }

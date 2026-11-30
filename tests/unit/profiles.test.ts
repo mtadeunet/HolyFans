@@ -235,7 +235,7 @@ describe('normalizeProfiles — the sparse overlay documents', () => {
         ),
     ],
   ])(
-    'drops an override keyed %s — only this profile\'s deterministic ids can merge',
+    "drops an override keyed %s — only this profile's deterministic ids can merge",
     (_label, key) => {
       const [profile] = normalizeProfiles([
         rawProfile({
@@ -670,7 +670,7 @@ describe('publishedProfilePosts / publishedProfilePostPairs — the published po
     }),
   ];
 
-  it('returns enabled profiles\' visible posts only, in profile order then filename order', () => {
+  it("returns enabled profiles' visible posts only, in profile order then filename order", () => {
     expect(publishedProfilePosts(profiles()).map((entry) => entry.id)).toEqual([
       'pp-model-one-1',
       'pp-model-three-1',
@@ -678,7 +678,7 @@ describe('publishedProfilePosts / publishedProfilePostPairs — the published po
     ]);
   });
 
-  it('keeps each post\'s owning profile attached in the pairs view', () => {
+  it("keeps each post's owning profile attached in the pairs view", () => {
     expect(
       publishedProfilePostPairs(profiles()).map(
         ({ profile, post: entry }) => `${profile.id}:${entry.id}`

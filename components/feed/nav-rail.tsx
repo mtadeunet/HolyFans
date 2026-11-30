@@ -40,10 +40,7 @@ export default function NavRail({
   returnToFeed = false,
 }: NavRailProps) {
   const t = useTranslations('feed.nav');
-  const entries = buildFeedNavEntries(
-    purchaseSurfaceEnabled,
-    returnToFeed
-  );
+  const entries = buildFeedNavEntries(purchaseSurfaceEnabled, returnToFeed);
 
   return (
     // Width mirrored by the Promotion Bar's `FeedColumn` — keep in sync.

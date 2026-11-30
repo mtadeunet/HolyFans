@@ -39,10 +39,7 @@ export default function MobileBottomNav({
   returnToFeed = false,
 }: MobileBottomNavProps) {
   const t = useTranslations('feed.nav');
-  const entries = buildFeedNavEntries(
-    purchaseSurfaceEnabled,
-    returnToFeed
-  );
+  const entries = buildFeedNavEntries(purchaseSurfaceEnabled, returnToFeed);
 
   return (
     <nav

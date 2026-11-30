@@ -67,9 +67,7 @@ function draftOf(order: OrderRecord): OrderDraft {
 function initialDrafts(
   orders: readonly OrderRecord[]
 ): Record<string, OrderDraft> {
-  return Object.fromEntries(
-    orders.map((order) => [order.id, draftOf(order)])
-  );
+  return Object.fromEntries(orders.map((order) => [order.id, draftOf(order)]));
 }
 
 /**
@@ -420,10 +418,7 @@ export default function OrdersSection({
                         {result !== null &&
                           result !== undefined &&
                           result.ok === false && (
-                            <span
-                              className="text-xs text-red-600"
-                              role="alert"
-                            >
+                            <span className="text-xs text-red-600" role="alert">
                               {result.error}
                             </span>
                           )}

@@ -186,18 +186,18 @@ describe('parseContactBody — invalid input', () => {
   it.each([['Line one\nline two'], ['carriage\rreturn'], ['crlf\r\nsplit']])(
     'rejects a name containing a line break %j',
     (name) => {
-      expect(
-        parseContactBody({ ...VALID_MINIMAL, name }, locales)
-      ).toEqual({ kind: 'invalid' });
+      expect(parseContactBody({ ...VALID_MINIMAL, name }, locales)).toEqual({
+        kind: 'invalid',
+      });
     }
   );
 
   it.each([['Line one\nline two'], ['carriage\rreturn'], ['crlf\r\nsplit']])(
     'rejects a subject containing a line break %j — it lands in the Subject header',
     (subject) => {
-      expect(
-        parseContactBody({ ...VALID_MINIMAL, subject }, locales)
-      ).toEqual({ kind: 'invalid' });
+      expect(parseContactBody({ ...VALID_MINIMAL, subject }, locales)).toEqual({
+        kind: 'invalid',
+      });
     }
   );
 

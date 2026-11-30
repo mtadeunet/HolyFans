@@ -39,13 +39,12 @@ describe('stockNotificationKey', () => {
 });
 
 describe('isValidEmail', () => {
-  it.each([
-    'shopper@example.com',
-    'name+tag@example.co.uk',
-    'a@b.cd',
-  ])('accepts the well-formed address %s', (email) => {
-    expect(isValidEmail(email)).toBe(true);
-  });
+  it.each(['shopper@example.com', 'name+tag@example.co.uk', 'a@b.cd'])(
+    'accepts the well-formed address %s',
+    (email) => {
+      expect(isValidEmail(email)).toBe(true);
+    }
+  );
 
   it.each([
     '',
@@ -94,17 +93,13 @@ describe('parseStockNotificationBody', () => {
     'missing@tld',
     'x'.repeat(STOCK_NOTIFICATION_EMAIL_MAX_LENGTH + 1),
   ])('rejects email %s — shape and length bound (ADR 00-010)', (email) => {
-    expect(
-      parseStockNotificationBody({ ...valid, email })
-    ).toBeNull();
+    expect(parseStockNotificationBody({ ...valid, email })).toBeNull();
   });
 
   it('accepts an email exactly at the length bound', () => {
     // local@domain.tld shaped to exactly MAX length.
     const email = `${'a'.repeat(STOCK_NOTIFICATION_EMAIL_MAX_LENGTH - 'a@b.cd'.length)}@b.cd`;
-    expect(
-      parseStockNotificationBody({ ...valid, email })
-    ).not.toBeNull();
+    expect(parseStockNotificationBody({ ...valid, email })).not.toBeNull();
   });
 
   it.each([[null], [123], [undefined], [{}]])(
@@ -124,9 +119,7 @@ describe('parseStockNotificationBody', () => {
   it.each([['not-a-variant'], [''], ['NSR-FEMALE-M'], [null], [42]])(
     'rejects variantId %j — only real Product Data Variants may name store keys',
     (variantId) => {
-      expect(
-        parseStockNotificationBody({ ...valid, variantId })
-      ).toBeNull();
+      expect(parseStockNotificationBody({ ...valid, variantId })).toBeNull();
     }
   );
 

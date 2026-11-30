@@ -224,21 +224,23 @@ function emailFieldHtmlMultiline(value: string): string {
  * @returns The field's plain-text rendering without imagery.
  */
 function stripEmailImages(value: string): string {
-  return value
-    // A valid tag occupying a whole line is deleted with the line
-    // break that opened it — the trailing `\n` (lookahead) becomes the
-    // surviving break, so consecutive tag-only lines collapse too.
-    .replace(
-      /(?:^|\n)[^\S\n]*\{image:([^{}]*)\}[^\S\n]*(?=\n|$)/g,
-      (match, inner: string) => (parseEmailImageTag(inner) ? '' : match)
-    )
-    .replace(EMAIL_IMAGE_TAG, (match, inner: string) =>
-      parseEmailImageTag(inner) ? '' : match
-    )
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]+\n|\n[ \t]+/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return (
+    value
+      // A valid tag occupying a whole line is deleted with the line
+      // break that opened it — the trailing `\n` (lookahead) becomes the
+      // surviving break, so consecutive tag-only lines collapse too.
+      .replace(
+        /(?:^|\n)[^\S\n]*\{image:([^{}]*)\}[^\S\n]*(?=\n|$)/g,
+        (match, inner: string) => (parseEmailImageTag(inner) ? '' : match)
+      )
+      .replace(EMAIL_IMAGE_TAG, (match, inner: string) =>
+        parseEmailImageTag(inner) ? '' : match
+      )
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/[ \t]+\n|\n[ \t]+/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
 }
 
 /**
@@ -301,11 +303,7 @@ function htmlShell(body: string, shared?: EmailSharedCopy): string {
  * code-fixed." The send kinds an `emails` group may override — the
  * three customer-facing sends only.
  */
-export const EMAIL_SEND_KINDS = [
-  'thankYou',
-  'captureAck',
-  'restock',
-] as const;
+export const EMAIL_SEND_KINDS = ['thankYou', 'captureAck', 'restock'] as const;
 export type EmailSendKind = (typeof EMAIL_SEND_KINDS)[number];
 
 /**
@@ -313,10 +311,7 @@ export type EmailSendKind = (typeof EMAIL_SEND_KINDS)[number];
  * header/footer plus the three send kinds. The Admin Console's Email
  * Templates section iterates this list for its template selector.
  */
-export const EMAIL_TEMPLATE_KEYS = [
-  'shared',
-  ...EMAIL_SEND_KINDS,
-] as const;
+export const EMAIL_TEMPLATE_KEYS = ['shared', ...EMAIL_SEND_KINDS] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
 
 /**
@@ -363,10 +358,7 @@ export const EMAIL_MULTI_LINE_MAX = 2000;
  * text compose inside the same copy via the image tag, so no separate
  * URL-list fields exist.
  */
-export const EMAIL_SHARED_TEXT_FIELDS = [
-  'headerText',
-  'footerText',
-] as const;
+export const EMAIL_SHARED_TEXT_FIELDS = ['headerText', 'footerText'] as const;
 export type EmailSharedTextField = (typeof EMAIL_SHARED_TEXT_FIELDS)[number];
 
 /**
@@ -394,8 +386,20 @@ export interface EmailSharedCopy {
  */
 export const EMAIL_SEND_TAGS: Record<EmailSendKind, readonly string[]> = {
   thankYou: ['name', 'date', 'brand', 'image:/path/to.png,size:80px'],
-  captureAck: ['product', 'variant', 'date', 'brand', 'image:/path/to.png,size:80px'],
-  restock: ['product', 'variant', 'date', 'brand', 'image:/path/to.png,size:80px'],
+  captureAck: [
+    'product',
+    'variant',
+    'date',
+    'brand',
+    'image:/path/to.png,size:80px',
+  ],
+  restock: [
+    'product',
+    'variant',
+    'date',
+    'brand',
+    'image:/path/to.png,size:80px',
+  ],
 };
 
 /** The tags the shared header/footer supports — `{brand}` and `{image:path[,size:…]}`. */
@@ -785,7 +789,7 @@ const THANK_YOU_COPY: Record<Locale, EmailSendCopy> = {
   en: {
     subject: 'Thank you for your order',
     heading: 'Thank you for your order, {name}!',
-    body: "Your purchase is confirmed and we will start preparing your piece with all the care it deserves. You will also receive a payment receipt from our payment provider.\n\nMay this piece be a blessing to you — and an elegant way to share your faith.",
+    body: 'Your purchase is confirmed and we will start preparing your piece with all the care it deserves. You will also receive a payment receipt from our payment provider.\n\nMay this piece be a blessing to you — and an elegant way to share your faith.',
   },
 };
 
@@ -825,9 +829,7 @@ export function thankYouEmail(
     name: input.customerName?.trim() || EMAIL_NAME_FALLBACK[effective],
     date: formatEmailDate(input.orderDate ?? new Date(), effective),
   };
-  const subject = stripEmailImages(
-    interpolateTags(copy.subject, tags, true)
-  );
+  const subject = stripEmailImages(interpolateTags(copy.subject, tags, true));
   const heading = interpolateTags(copy.heading, tags, true);
   const body = interpolateTags(copy.body, tags);
   // The text part strips `{image:…}` tags — decorative imagery —
@@ -983,9 +985,7 @@ function solicitedNoticeEmail(
     variant: input.variantLabel,
     date: formatEmailDate(input.sendDate ?? new Date(), effective),
   };
-  const subject = stripEmailImages(
-    interpolateTags(copy.subject, tags, true)
-  );
+  const subject = stripEmailImages(interpolateTags(copy.subject, tags, true));
   const heading = interpolateTags(copy.heading, tags, true);
   const body = interpolateTags(copy.body, tags);
   // The link renders only when both fields arrived — `productUrl`

@@ -78,9 +78,7 @@ export default function ContactForm() {
         <h2 className="mb-2 text-lg font-semibold text-text-primary">
           {t('sent_title')}
         </h2>
-        <p className="text-sm text-text-secondary">
-          {t('sent_description')}
-        </p>
+        <p className="text-sm text-text-secondary">{t('sent_description')}</p>
       </div>
     );
   }
@@ -161,7 +159,10 @@ export default function ContactForm() {
           visually hidden, off the tab order, autocomplete off — real
           visitors never fill it; a filled `website` marks a bot and the
           handler answers a silent success. */}
-      <div aria-hidden="true" className="absolute left-[-9999px] top-0 h-0 w-0 overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="absolute left-[-9999px] top-0 h-0 w-0 overflow-hidden"
+      >
         <label htmlFor="contact-website">{t('website_label')}</label>
         <input
           id="contact-website"

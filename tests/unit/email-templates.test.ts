@@ -223,9 +223,7 @@ describe('captureAckEmail — solicited single-purpose send (ADR 00-015)', () =>
 
   it('renders the en copy', () => {
     const { subject, text } = captureAckEmail('en', ACK_INPUT);
-    expect(subject).toBe(
-      "We've received your request — Nossa Senhora da Rosa"
-    );
+    expect(subject).toBe("We've received your request — Nossa Senhora da Rosa");
     expect(text).toContain("You're on the list");
     expect(text).toContain('Nossa Senhora da Rosa — Female Fit — M');
     expect(text).toContain('as soon as');
@@ -286,9 +284,7 @@ describe('operator copy overrides — Site Config `emails` group (ADR 00-013)', 
       ACK_INPUT,
       emailsWith({ captureAck: { pt: { subject: 'Pedido recebido' } } })
     );
-    expect(subject).toBe(
-      "We've received your request — Nossa Senhora da Rosa"
-    );
+    expect(subject).toBe("We've received your request — Nossa Senhora da Rosa");
   });
 
   it('interpolates {product} and {variant} tags in override copy', () => {
@@ -560,9 +556,7 @@ describe('shared header & footer — `emails.shared` (ADR 00-013)', () => {
     const { html, text } = captureAckEmail('pt', ACK_INPUT);
     // The default header is the `{image:…}` tag resolving to the
     // Storefront's own origin plus the public/ asset path.
-    expect(html).toContain(
-      `src="${SITE_CONFIG.url}/logo/logo-full.png"`
-    );
+    expect(html).toContain(`src="${SITE_CONFIG.url}/logo/logo-full.png"`);
     // No `,size:` — the default styling applies (no width attribute).
     expect(html).toContain(
       `<img src="${SITE_CONFIG.url}/logo/logo-full.png" alt="" style="display:inline-block;max-width:160px;height:auto;border:0;vertical-align:middle;">`
@@ -757,9 +751,7 @@ describe('shared header & footer — `emails.shared` (ADR 00-013)', () => {
   it('advertises the sized image form in the admin tag lists', () => {
     expect(EMAIL_SHARED_TAGS).toContain('image:/path/to.png,size:80px');
     for (const kind of EMAIL_SEND_KINDS) {
-      expect(EMAIL_SEND_TAGS[kind]).toContain(
-        'image:/path/to.png,size:80px'
-      );
+      expect(EMAIL_SEND_TAGS[kind]).toContain('image:/path/to.png,size:80px');
     }
   });
 
@@ -784,7 +776,9 @@ describe('shared header & footer — `emails.shared` (ADR 00-013)', () => {
       `Look: ${tag.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}`
     );
     expect(html).not.toContain('evil.test/x.png"');
-    expect(html.match(/<img src="[^"]*(evil\.test|javascript:|passwd)/)).toBeNull();
+    expect(
+      html.match(/<img src="[^"]*(evil\.test|javascript:|passwd)/)
+    ).toBeNull();
   });
 
   it('renders shared header/footer line breaks as <br> in the HTML part', () => {

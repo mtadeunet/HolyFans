@@ -307,10 +307,7 @@ describe('listProfilePostFiles — the filesystem post set (ADR 03-004)', () => 
     // `a.jpg` and `a.png` would both mint `pp-model-one-a` — one stem
     // carries one post: deterministic first-sorted-wins, the second
     // file under the stem is not a post.
-    expect(await listProfilePostFiles('model-one')).toEqual([
-      'a.jpg',
-      'b.png',
-    ]);
+    expect(await listProfilePostFiles('model-one')).toEqual(['a.jpg', 'b.png']);
   });
 
   it('returns [] for a missing folder and for non-slug input — no filesystem escape', async () => {
@@ -557,9 +554,7 @@ describe('readProfiles — folder enumeration over stored overlays (ADR 03-004)'
     const store = makeStore({ pipeline: vi.fn(() => pipeline) });
 
     const [entry] = await readProfiles(store);
-    expect(entry.posts.map((post) => post.id)).toEqual([
-      'pp-model-one-post-1',
-    ]);
+    expect(entry.posts.map((post) => post.id)).toEqual(['pp-model-one-post-1']);
     expect(entry.posts[0].likes).toBe(3);
   });
 
@@ -574,9 +569,7 @@ describe('readProfiles — folder enumeration over stored overlays (ADR 03-004)'
 
     const [entry] = await readProfiles(store);
     expect(entry.avatar).toBe('/images/profiles/model-one/profile-01.jpg');
-    expect(entry.posts.map((post) => post.id)).toEqual([
-      'pp-model-one-post-1',
-    ]);
+    expect(entry.posts.map((post) => post.id)).toEqual(['pp-model-one-post-1']);
   });
 
   it('the folder name is the identity — a stored id inside the document cannot rename the profile', async () => {
@@ -712,9 +705,7 @@ describe('readProfiles — folder enumeration over stored overlays (ADR 03-004)'
     // avatar tuning: one readdir for the root enumeration plus one
     // for the folder's files; the avatar fallback's second folder
     // readdir is what `resolveAvatars: false` saves.
-    expect(entry.posts.map((post) => post.id)).toEqual([
-      'pp-model-one-post-1',
-    ]);
+    expect(entry.posts.map((post) => post.id)).toEqual(['pp-model-one-post-1']);
     expect(readdirMock).toHaveBeenCalledTimes(2);
   });
 
@@ -751,9 +742,7 @@ describe('readProfiles — folder enumeration over stored overlays (ADR 03-004)'
       resolveAvatars: false,
       readCaptions: false,
     });
-    expect(entry.posts.map((post) => post.id)).toEqual([
-      'pp-model-one-post-1',
-    ]);
+    expect(entry.posts.map((post) => post.id)).toEqual(['pp-model-one-post-1']);
     expect(entry.posts[0].caption).toEqual({ pt: '', en: '' });
     expect(readFileMock).not.toHaveBeenCalled();
   });

@@ -64,13 +64,10 @@ describe('FEED_POSTS', () => {
     }
   );
 
-  it.each(FEED_POSTS)(
-    'post $id carries a non-negative like count',
-    (post) => {
-      expect(Number.isFinite(post.likes)).toBe(true);
-      expect(post.likes).toBeGreaterThanOrEqual(0);
-    }
-  );
+  it.each(FEED_POSTS)('post $id carries a non-negative like count', (post) => {
+    expect(Number.isFinite(post.likes)).toBe(true);
+    expect(post.likes).toBeGreaterThanOrEqual(0);
+  });
 
   // Implements ADR 03-002's Imagery rule — posts without an in-repo
   // master carry no media descriptor and render no Media Slot: both
@@ -117,9 +114,7 @@ describe('interleaveInterstitials', () => {
 
   /** Map the tagged entries back to plain ids for order assertions. */
   const ids = (
-    entries: ReturnType<
-      typeof interleaveInterstitials<string, { id: string }>
-    >
+    entries: ReturnType<typeof interleaveInterstitials<string, { id: string }>>
   ): string[] =>
     entries.map((entry) =>
       entry.kind === 'post' ? entry.item : entry.item.id
@@ -130,9 +125,7 @@ describe('interleaveInterstitials', () => {
   });
 
   it('returns the scroll unchanged when fewer than three posts precede the first slot', () => {
-    expect(ids(interleaveInterstitials(posts(2), specials))).toEqual(
-      posts(2)
-    );
+    expect(ids(interleaveInterstitials(posts(2), specials))).toEqual(posts(2));
   });
 
   // Implements ADR 03-002 - the stride is fixed at one interstitial
@@ -167,16 +160,7 @@ describe('interleaveInterstitials', () => {
   it('runs a single-interstitial cycle when only one unit is section-enabled', () => {
     expect(
       ids(interleaveInterstitials(posts(6), [{ id: 'special-a' }]))
-    ).toEqual([
-      'p1',
-      'p2',
-      'p3',
-      'special-a',
-      'p4',
-      'p5',
-      'p6',
-      'special-a',
-    ]);
+    ).toEqual(['p1', 'p2', 'p3', 'special-a', 'p4', 'p5', 'p6', 'special-a']);
   });
 
   it('tags every entry so scroll posts and interstitials stay distinguishable', () => {

@@ -76,10 +76,7 @@ export type ContactParseResult =
  *   when the value exceeds the cap or carries a line break (malformed
  *   input).
  */
-function optionalField(
-  value: string,
-  max: number
-): string | undefined | null {
+function optionalField(value: string, max: number): string | undefined | null {
   const trimmed = value.trim();
   if (trimmed.length === 0) {
     return undefined;
@@ -143,10 +140,7 @@ export function parseContactBody(
 
   // Optional fields must be absent-or-string; a present non-string or
   // an over-cap value is malformed, not blank.
-  if (
-    candidate.name !== undefined &&
-    typeof candidate.name !== 'string'
-  ) {
+  if (candidate.name !== undefined && typeof candidate.name !== 'string') {
     return { kind: 'invalid' };
   }
   const name =
@@ -175,10 +169,7 @@ export function parseContactBody(
     return { kind: 'invalid' };
   }
   const message = candidate.message.trim();
-  if (
-    message.length === 0 ||
-    message.length > CONTACT_MESSAGE_MAX_LENGTH
-  ) {
+  if (message.length === 0 || message.length > CONTACT_MESSAGE_MAX_LENGTH) {
     return { kind: 'invalid' };
   }
 

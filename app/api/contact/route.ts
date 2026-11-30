@@ -66,10 +66,7 @@ const requestLog = new Map<string, number[]>();
  */
 export async function POST(request: NextRequest) {
   if (!allowRequest(clientIp(request), requestLog, RATE_LIMIT)) {
-    return NextResponse.json(
-      { error: 'contact_unavailable' },
-      { status: 429 }
-    );
+    return NextResponse.json({ error: 'contact_unavailable' }, { status: 429 });
   }
 
   // Input cap: reject oversized bodies before parsing.
@@ -97,10 +94,7 @@ export async function POST(request: NextRequest) {
   // never report a send that did not occur.
   const config = getEmailConfig();
   if (!config) {
-    return NextResponse.json(
-      { error: 'contact_unavailable' },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: 'contact_unavailable' }, { status: 503 });
   }
 
   // Exactly one send (ADR 00-014): visitor content to the Support
@@ -118,10 +112,7 @@ export async function POST(request: NextRequest) {
     }),
   });
   if (!sent) {
-    return NextResponse.json(
-      { error: 'contact_unavailable' },
-      { status: 502 }
-    );
+    return NextResponse.json({ error: 'contact_unavailable' }, { status: 502 });
   }
 
   return NextResponse.json({ ok: true });
