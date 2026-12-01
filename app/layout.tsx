@@ -18,8 +18,17 @@ import './[locale]/globals.css';
  * override it with their own `metadata` exports.
  */
 export const metadata: Metadata = {
+  // The canonical origin resolves like `SITE_CONFIG.url`: the explicit
+  // `NEXT_PUBLIC_BASE_URL` env value, else the localhost dev
+  // placeholder — never a hard-coded identifier (ADR 00-007).
+  metadataBase: new URL(SITE_CONFIG.url),
   title: SITE_CONFIG.name,
   description: SITE_CONFIG.description,
+  openGraph: {
+    siteName: SITE_CONFIG.name,
+    description: SITE_CONFIG.description,
+    images: [SITE_CONFIG.ogImage],
+  },
 };
 
 export const viewport: Viewport = {
