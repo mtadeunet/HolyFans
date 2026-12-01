@@ -34,9 +34,15 @@
  * stubbed at their module boundaries; the actions' own validation
  * runs for real.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Redis } from '@upstash/redis';
-import { saveOrder, saveProfile, saveSiteConfig } from '@/app/admin/actions';
+import {
+  clearStockNotificationList,
+  saveOrder,
+  saveProfile,
+  saveSiteConfig,
+  sendRestockNotifications,
+} from '@/app/admin/actions';
 import type { OrderUpdate } from '@/lib/orders-server';
 import {
   normalizeEmailOverrides,
@@ -57,6 +63,7 @@ const {
   writeProfileMock,
   deriveProfilePostsMock,
   updateOrderMock,
+  headersMock,
 } = vi.hoisted(() => ({
   writeSiteConfigMock: vi.fn(),
   getSiteConfigMock: vi.fn(),
@@ -64,6 +71,7 @@ const {
   writeProfileMock: vi.fn(),
   deriveProfilePostsMock: vi.fn(),
   updateOrderMock: vi.fn(),
+  headersMock: vi.fn(),
 }));
 
 vi.mock('@/lib/edge-config-write', () => ({
@@ -83,6 +91,31 @@ vi.mock('@/lib/orders-server', () => ({
   updateOrder: updateOrderMock,
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/headers', () => ({ headers: headersMock }));
+
+/**
+ * The Basic credential every action's own gate verifies (ADR 00-002):
+ * the framework dispatches Server Action POSTs on any route path, so
+ * `middleware`'s `/admin` path check never sees them — each action
+ * re-verifies the request's `authorization` header through
+ * `lib/admin-auth.ts`. Authorized-by-default here: the describes below
+ * exercise each action's own logic, and the gate's deny paths get their
+ * own describe at the end.
+ */
+const ADMIN_PASSWORD = 'test-operator-password';
+const authorizedHeaders = (): Headers =>
+  new Headers({
+    authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString('base64')}`,
+  });
+
+beforeEach(() => {
+  vi.stubEnv('ADMIN_PASSWORD', ADMIN_PASSWORD);
+  headersMock.mockReset().mockResolvedValue(authorizedHeaders());
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 /** Stored overrides every malformed-submit path must preserve. */
 const STORED_EMAILS: EmailOverrides = {
@@ -530,5 +563,84 @@ describe('saveOrder (ADR 00-015)', () => {
       status: 'shipped',
       trackingId: 'TRK-SYNTHETIC-001',
     });
+  });
+});
+
+/**
+ * Implements ADR 00-002: Rendering and Hosting Model — "the fail-closed
+ * password gate on the Admin Console". Every Server Action is
+ * dispatchable as a POST on ANY route path, so the middleware's
+ * `/admin` path gate cannot cover them: each action re-verifies the
+ * Basic credential itself through `lib/admin-auth.ts` and answers the
+ * shared `{ok:false, error:'Unauthorized'}` SaveResult error before
+ * touching any dependency.
+ */
+describe('Server Action auth gate (ADR 00-002)', () => {
+  beforeEach(() => {
+    writeSiteConfigMock.mockReset();
+    writeProfileMock.mockReset();
+    getManagedStoreMock.mockReset();
+    getSiteConfigMock.mockReset();
+    updateOrderMock.mockReset();
+  });
+
+  it('denies every action when the request carries no credentials', async () => {
+    headersMock.mockResolvedValue(new Headers());
+
+    expect(await saveSiteConfig(new FormData())).toEqual({
+      ok: false,
+      error: 'Unauthorized',
+    });
+    expect(await saveProfile(rawProfile())).toEqual({
+      ok: false,
+      error: 'Unauthorized',
+    });
+    expect(await clearStockNotificationList('nsr-female-m')).toEqual({
+      ok: false,
+      error: 'Unauthorized',
+    });
+    expect(await sendRestockNotifications('nsr-female-m')).toEqual({
+      ok: false,
+      error: 'Unauthorized',
+    });
+    expect(await saveOrder('cs_test_x', { status: 'shipped' })).toEqual({
+      ok: false,
+      error: 'Unauthorized',
+    });
+
+    expect(writeSiteConfigMock).not.toHaveBeenCalled();
+    expect(writeProfileMock).not.toHaveBeenCalled();
+    expect(getManagedStoreMock).not.toHaveBeenCalled();
+    expect(updateOrderMock).not.toHaveBeenCalled();
+  });
+
+  it('denies a wrong password', async () => {
+    headersMock.mockResolvedValue(
+      new Headers({
+        authorization: `Basic ${Buffer.from('admin:not-the-password').toString('base64')}`,
+      })
+    );
+    const result = await saveSiteConfig(new FormData());
+    expect(result).toEqual({ ok: false, error: 'Unauthorized' });
+    expect(writeSiteConfigMock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when ADMIN_PASSWORD is unset', async () => {
+    vi.stubEnv('ADMIN_PASSWORD', undefined);
+    const result = await saveSiteConfig(new FormData());
+    expect(result).toEqual({ ok: false, error: 'Unauthorized' });
+    expect(writeSiteConfigMock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when ADMIN_PASSWORD is a placeholder value', async () => {
+    vi.stubEnv('ADMIN_PASSWORD', 'changeme');
+    headersMock.mockResolvedValue(
+      new Headers({
+        authorization: `Basic ${Buffer.from('admin:changeme').toString('base64')}`,
+      })
+    );
+    const result = await saveSiteConfig(new FormData());
+    expect(result).toEqual({ ok: false, error: 'Unauthorized' });
+    expect(writeSiteConfigMock).not.toHaveBeenCalled();
   });
 });

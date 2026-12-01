@@ -58,13 +58,13 @@ import { formatPrice } from '@/lib/utils';
  * cache-invalidation primitive, and the PSP client factory. No unit
  * under test is mocked.
  */
-const { writeSiteConfigMock, sessionCreate, getSiteConfigMock } = vi.hoisted(
-  () => ({
+const { writeSiteConfigMock, sessionCreate, getSiteConfigMock, headersMock } =
+  vi.hoisted(() => ({
     writeSiteConfigMock: vi.fn(),
     sessionCreate: vi.fn(),
     getSiteConfigMock: vi.fn(),
-  })
-);
+    headersMock: vi.fn(),
+  }));
 
 vi.mock('@/lib/edge-config-write', () => ({
   writeSiteConfig: writeSiteConfigMock,
@@ -76,11 +76,31 @@ vi.mock('@/lib/site-config-server', () => ({
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
+// Every Server Action re-verifies the Basic credential itself (ADR
+// 00-002) — the gate is exercised as authorized-by-default here.
+vi.mock('next/headers', () => ({ headers: headersMock }));
+
 vi.mock('@/lib/stripe', () => ({
   getStripeClient: () => ({
     checkout: { sessions: { create: sessionCreate } },
   }),
 }));
+
+// The action's own credential gate (ADR 00-002) sees an authorized
+// request — browsers attach the cached Basic credentials to the
+// console's same-origin action fetches.
+beforeEach(() => {
+  vi.stubEnv('ADMIN_PASSWORD', 'test-operator-password');
+  headersMock.mockReset().mockResolvedValue(
+    new Headers({
+      authorization: `Basic ${Buffer.from('admin:test-operator-password').toString('base64')}`,
+    })
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const PT_COPY = {
   label: 'RÓTULO',

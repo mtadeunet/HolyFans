@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { get } from '@vercel/edge-config';
 import { NextRequest } from 'next/server';
-import { SITE_CONFIG_KEY } from '@/lib/site-config';
+import { asQrRedirectDestination, SITE_CONFIG_KEY } from '@/lib/site-config';
 
 const QRCODE_REDIRECT_KEY = 'qrcoderedirect';
 const QRCODE_REDIRECT_DOTTED_KEY = `${SITE_CONFIG_KEY}.${QRCODE_REDIRECT_KEY}`;
@@ -45,19 +45,27 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const dottedValue = await get(QRCODE_REDIRECT_DOTTED_KEY);
-    if (typeof dottedValue === 'string' && dottedValue.trim().length > 0) {
+    // Implements ADR 00-003: the emitted destination is constrained to
+    // an absolute `https:` URL — a stored value that fails the shared
+    // allowlist (hand-edited config, `javascript:`/`http:` input)
+    // resolves the site-root fallback rather than a hostile or broken
+    // `Location` header.
+    const dottedValue = asQrRedirectDestination(
+      await get(QRCODE_REDIRECT_DOTTED_KEY)
+    );
+    if (dottedValue !== null) {
       return redirectNoIndex(dottedValue);
     }
 
     const siteConfig = await get<SiteConfigRecord>(SITE_CONFIG_KEY);
-    const value =
+    const destination = asQrRedirectDestination(
       siteConfig?.sections && typeof siteConfig.sections === 'object'
         ? siteConfig.sections[QRCODE_REDIRECT_KEY]
-        : undefined;
+        : undefined
+    );
 
-    if (typeof value === 'string' && value.trim().length > 0) {
-      return redirectNoIndex(value);
+    if (destination !== null) {
+      return redirectNoIndex(destination);
     }
 
     return redirectNoIndex(fallbackUrl);

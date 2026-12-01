@@ -1,10 +1,13 @@
 import createMiddleware from 'next-intl/middleware';
 import { NextRequest, NextResponse } from 'next/server';
-import { locales, defaultLocale, type Locale } from './lib/i18n';
+import { verifyAdminCredential } from './lib/admin-auth';
+import { clientIp, limitReached, recordHit } from './lib/api-guard';
+import { locales, defaultLocale, localeCookie, type Locale } from './lib/i18n';
 
 const intlMiddleware = createMiddleware({
   locales,
   defaultLocale,
+  localeCookie,
   localeDetection: true,
 });
 
@@ -36,32 +39,31 @@ function unauthorizedResponse() {
   });
 }
 
-function checkBasicAuth(header: string | null): boolean {
-  const expected = process.env.ADMIN_PASSWORD;
-  if (!expected) {
-    // Fail closed: if no password configured, deny access in production.
-    // In dev we also deny to avoid accidental exposure.
-    return false;
-  }
-  if (!header || !header.toLowerCase().startsWith('basic ')) return false;
-  try {
-    const encoded = header.slice(6).trim();
-    const decoded =
-      typeof atob === 'function'
-        ? atob(encoded)
-        : Buffer.from(encoded, 'base64').toString('utf8');
-    const separatorIndex = decoded.indexOf(':');
-    if (separatorIndex === -1) return false;
-    const password = decoded.slice(separatorIndex + 1);
-    return password === expected;
-  } catch {
-    return false;
-  }
-}
+/**
+ * Implements ADR 00-002: Rendering and Hosting Model — "the fail-closed
+ * password gate on the Admin Console" and "each must be hardened
+ * (input caps, rate limiting, fail-closed auth)".
+ *
+ * Failed-attempt throttle for the credential check: at most
+ * `AUTH_FAILURE_LIMIT` failed Basic-auth attempts per client IP inside
+ * `AUTH_FAILURE_WINDOW_MS` — the check-only/record-only pair of
+ * `lib/api-guard.ts`, so successful logins never spend a hit. Per-
+ * instance state like every rate log in that module; an exhausted
+ * window short-circuits BEFORE the credential comparison, so a burst
+ * of guesses costs no verify work. The credential itself verifies
+ * through `lib/admin-auth.ts` — the single verification module shared
+ * with the Server Actions' own gate (constant-time digest compare,
+ * placeholder and length guards, fail-closed on an unset password).
+ */
+const AUTH_FAILURE_LIMIT = 10;
+const AUTH_FAILURE_WINDOW_MS = 15 * 60_000;
+const authFailureLog = new Map<string, number[]>();
 
 /**
  * Request pipeline, in order:
- * 1. `/admin*` — Basic-auth gate, fail closed (never reaches i18n).
+ * 1. `/admin*` — hardened Basic-auth gate: a per-IP failed-attempt
+ *    throttle, then the shared `lib/admin-auth.ts` credential check
+ *    (fail closed, never reaches i18n).
  * 2. `/qrcoderedirect`, `/api*` — locale-neutral early returns.
  * 3. `/[locale]/qrcoderedirect` — stripped back to the locale-neutral route.
  * 4. Geo detection — a present `x-vercel-ip-country` on a non-prefixed path
@@ -70,8 +72,13 @@ function checkBasicAuth(header: string | null): boolean {
  *    falls through.
  * 5. `intlMiddleware` — prefix routing + Accept-Language detection for
  *    everything else, defaulting to the `pt` Primary Locale.
+ *
+ * The `proxy.ts` file convention is Next.js 16's renamed Request-Time
+ * Middleware — same semantics, Node runtime, `middleware.ts` deprecated.
  */
-export default function middleware(request: NextRequest): NextResponse {
+export default async function proxy(
+  request: NextRequest
+): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   const normalizedPath =
     pathname.endsWith('/') && pathname !== '/'
@@ -79,10 +86,27 @@ export default function middleware(request: NextRequest): NextResponse {
       : pathname;
 
   if (normalizedPath === '/admin' || normalizedPath.startsWith('/admin/')) {
-    if (!checkBasicAuth(request.headers.get('authorization'))) {
+    const ip = clientIp(request);
+    // The window-check precedes the credential verify — an exhausted
+    // IP is denied before any digest work (and the denied request does
+    // not extend its own window, the same record-only-on-capacity
+    // semantics `allowRequest` applies). Only failures record a hit:
+    // an operator's successful logins and page loads are never counted.
+    if (
+      limitReached(
+        ip,
+        authFailureLog,
+        AUTH_FAILURE_LIMIT,
+        AUTH_FAILURE_WINDOW_MS
+      )
+    ) {
       return unauthorizedResponse();
     }
-    return NextResponse.next();
+    if (await verifyAdminCredential(request.headers.get('authorization'))) {
+      return NextResponse.next();
+    }
+    recordHit(ip, authFailureLog, AUTH_FAILURE_WINDOW_MS);
+    return unauthorizedResponse();
   }
 
   if (normalizedPath === '/qrcoderedirect') {

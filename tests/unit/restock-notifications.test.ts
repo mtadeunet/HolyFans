@@ -21,7 +21,7 @@
  * transport are the true external boundaries; the send-and-clear logic
  * runs for real.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Redis } from '@upstash/redis';
 import { getEmailConfig, sendEmail } from '@/lib/email';
 import { getManagedStore } from '@/lib/managed-store';
@@ -30,7 +30,12 @@ import { sendRestockNotifications } from '@/app/admin/actions';
 import { PRODUCT } from '@/lib/constants';
 import { DEFAULT_SITE_CONFIG } from '@/lib/site-config';
 
+const { headersMock } = vi.hoisted(() => ({ headersMock: vi.fn() }));
+
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+// Every Server Action re-verifies the Basic credential itself (ADR
+// 00-002) — the gate is exercised as authorized-by-default here.
+vi.mock('next/headers', () => ({ headers: headersMock }));
 vi.mock('@/lib/email', () => ({
   getEmailConfig: vi.fn(),
   sendEmail: vi.fn(),
@@ -67,12 +72,25 @@ function makeStore(entries: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The action's own credential gate (ADR 00-002) sees an authorized
+  // request — browsers attach the cached Basic credentials to the
+  // console's same-origin action fetches.
+  vi.stubEnv('ADMIN_PASSWORD', 'test-operator-password');
+  headersMock.mockResolvedValue(
+    new Headers({
+      authorization: `Basic ${Buffer.from('admin:test-operator-password').toString('base64')}`,
+    })
+  );
   mockedStore.mockReturnValue(makeStore() as unknown as Redis);
   mockedConfig.mockReturnValue(EMAIL_CONFIG);
   mockedSend.mockResolvedValue(true);
   // The action reads Site Config once per run for `emails.restock`
   // overrides (ADR 00-013) — default to the no-override posture.
   mockedSiteConfig.mockResolvedValue(DEFAULT_SITE_CONFIG);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe('sendRestockNotifications — fail-closed guards (ADR 00-015)', () => {

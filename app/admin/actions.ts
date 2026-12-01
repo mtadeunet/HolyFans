@@ -1,6 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
+import { verifyAdminCredential } from '@/lib/admin-auth';
 import { writeSiteConfig } from '@/lib/edge-config-write';
 import { findVariant, PRODUCT, SITE_CONFIG } from '@/lib/constants';
 import { getEmailConfig, sendEmail } from '@/lib/email';
@@ -14,6 +16,7 @@ import { getManagedStore } from '@/lib/managed-store';
 import { updateOrder, type OrderUpdate } from '@/lib/orders-server';
 import { getSiteConfig } from '@/lib/site-config-server';
 import {
+  asQrRedirectDestination,
   CHROME_KEYS,
   SECTION_KEYS,
   STOCK_KEYS,
@@ -36,7 +39,34 @@ import { parseRecord, variantLabel } from '@/lib/stock-notification-server';
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
+/**
+ * Implements ADR 00-002: Rendering and Hosting Model — "the fail-closed
+ * password gate on the Admin Console".
+ *
+ * The action-level half of that gate: the framework dispatches Server
+ * Action POSTs through the `Next-Action` header on ANY route path, so
+ * the Request-Time Middleware's `/admin` path gate never sees an action
+ * call — every action in this module re-verifies the same Basic
+ * credential through the shared `lib/admin-auth.ts` check before doing
+ * any work. Legitimate console calls carry the header: browsers attach
+ * the cached Basic credentials to same-origin fetches automatically.
+ * Fail-closed like the edge gate — an unset or placeholder
+ * `ADMIN_PASSWORD`, a missing header, or a wrong password all deny.
+ */
+const UNAUTHORIZED: { ok: false; error: string } = {
+  ok: false,
+  error: 'Unauthorized',
+};
+
+async function adminAuthorized(): Promise<boolean> {
+  return verifyAdminCredential((await headers()).get('authorization'));
+}
+
 export async function saveSiteConfig(formData: FormData): Promise<SaveResult> {
+  if (!(await adminAuthorized())) {
+    return UNAUTHORIZED;
+  }
+
   const next: SiteConfig = {
     sections: {} as SiteConfig['sections'],
     chrome: {} as SiteConfig['chrome'],
@@ -72,9 +102,25 @@ export async function saveSiteConfig(formData: FormData): Promise<SaveResult> {
     next.stock[key] = formData.get(`stock.${key}`) === 'on';
   }
 
+  // Implements ADR 00-003: Permanent QR Redirect Route — the operator's
+  // destination is constrained to an absolute `https:` URL (the same
+  // scheme allowlist the Route Handler enforces at read time), so a
+  // `javascript:`/`http:`/garbage submit rejects fail-loud rather than
+  // persisting a hostile or broken `Location` header. An empty field
+  // still clears the destination to the site-root fallback.
   const redirectUrl = formData.get('sections.qrcoderedirect');
-  next.sections.qrcoderedirect =
+  const redirectDestination =
     typeof redirectUrl === 'string' ? redirectUrl.trim() : '';
+  if (
+    redirectDestination !== '' &&
+    asQrRedirectDestination(redirectDestination) === null
+  ) {
+    return {
+      ok: false,
+      error: 'QR redirect destination must be an https:// URL',
+    };
+  }
+  next.sections.qrcoderedirect = redirectDestination;
 
   // Implements ADR 03-003: Promotion Bar — the Promotion Campaign list is
   // "operator-editable Site Config data": the form submits it as one
@@ -247,6 +293,9 @@ export async function saveSiteConfig(formData: FormData): Promise<SaveResult> {
  *   write fails.
  */
 export async function saveProfile(profile: unknown): Promise<SaveResult> {
+  if (!(await adminAuthorized())) {
+    return UNAUTHORIZED;
+  }
   if (
     profile === null ||
     typeof profile !== 'object' ||
@@ -398,6 +447,9 @@ export async function saveProfile(profile: unknown): Promise<SaveResult> {
 export async function clearStockNotificationList(
   variantId: string
 ): Promise<SaveResult> {
+  if (!(await adminAuthorized())) {
+    return UNAUTHORIZED;
+  }
   if (!findVariant(variantId)) {
     return { ok: false, error: 'Unknown variant' };
   }
@@ -451,6 +503,9 @@ export type NotifyResult =
 export async function sendRestockNotifications(
   variantId: string
 ): Promise<NotifyResult> {
+  if (!(await adminAuthorized())) {
+    return UNAUTHORIZED;
+  }
   const variant = findVariant(variantId);
   if (!variant) {
     return { ok: false, error: 'Unknown variant' };
@@ -558,6 +613,9 @@ export async function saveOrder(
   sessionId: string,
   fields: OrderUpdate
 ): Promise<SaveResult> {
+  if (!(await adminAuthorized())) {
+    return UNAUTHORIZED;
+  }
   if (typeof sessionId !== 'string' || sessionId.trim() === '') {
     return { ok: false, error: 'Unknown order' };
   }

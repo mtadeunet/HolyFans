@@ -146,6 +146,31 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   emails: EMPTY_EMAIL_OVERRIDES,
 };
 
+/**
+ * Implements ADR 00-003: Permanent QR Redirect Route — the destination
+ * may retarget to an external profile, so the stored value is
+ * constrained to an absolute `https:` URL — the same scheme allowlist
+ * the Promotion Bar's CTA destinations apply (ADR 03-003). Enforced at
+ * write time (the Admin Console save rejects a non-https destination)
+ * and again at read time (the Route Handler falls back to the site
+ * root), so neither a form submit nor a hand-edited config can emit a
+ * `javascript:`/`http:`/garbage `Location` header.
+ *
+ * @param value - The candidate destination (untrusted).
+ * @returns The trimmed destination when it parses as an `https:` URL,
+ *   else `null`.
+ */
+export function asQrRedirectDestination(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  try {
+    return new URL(trimmed).protocol === 'https:' ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
 export const SECTION_KEYS: SectionKey[] = [
   'hero',
   'socialProof',
