@@ -261,7 +261,7 @@ export const SITE_CONFIG = {
   name: 'HolyFans',
   tagline: "Faith You'll Want to Share",
   description:
-    'Premium Christian clothing with discrete but meaningful designs. High quality t-shirts for believers who want to share their faith.',
+    'Premium Christian clothing with discreet but meaningful designs. High quality t-shirts for believers who want to share their faith.',
   url: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
   ogImage: '/images/og-image.jpg',
   links: {

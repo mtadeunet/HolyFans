@@ -4,10 +4,10 @@
     "toggle_language": "Toggle language"
   },
   "navigation": {
-    "about": "About Us",
+    "shop": "Shop",
     "contact": "Contact",
     "faq": "Frequently Asked Questions",
-    "cart": "Purchase",
+    "cart": "Cart",
     "logo_aria": "HolyFans home",
     "toggle_menu": "Toggle menu"
   },
@@ -43,7 +43,7 @@
         "questions": {
           "q1": {
             "question": "How long does shipping take?",
-            "answer": "Shipping times vary by location: Portugal (2-3 business days), Europe (5-7 business days), International (10-15 business days). You'll receive tracking information once your order ships."
+            "answer": "We ship to Portugal (2–4 business days) and all EU countries (3–7 business days). Free shipping on orders over €100."
           }
         }
       }
@@ -167,26 +167,12 @@
   "footer": {
     "brand_story": "Faith you'll want to share",
     "brand_description": "We create quality clothing that allows you to express your faith with style and confidence.",
-    "newsletter_title": "Receive Exclusive Offers",
-    "newsletter_description": "Subscribe to receive 10% off your first purchase.",
-    "newsletter_placeholder": "Your email",
-    "newsletter_button": "Subscribe",
-    "copyright": "© 2024 HolyFans. All rights reserved.",
+    "copyright": "© 2025 HolyFans. All rights reserved.",
     "privacy": "Privacy",
     "terms": "Terms and Conditions",
-    "shop": {
-      "title": "Shop",
-      "products": "Products",
-      "sizing_guide": "Sizing Guide",
-      "care_instructions": "Care Instructions",
-      "shipping_info": "Shipping Information"
-    },
     "customer_care": {
       "title": "Customer Care",
-      "contact": "Contact Us",
-      "faq": "FAQ",
-      "returns": "Returns & Exchanges",
-      "tracking": "Order Tracking"
+      "contact": "Contact Us"
     }
   },
   "feed": {
@@ -195,7 +181,7 @@
       "shop": "Shop",
       "faq": "FAQ",
       "contact": "Contact",
-      "cart": "Purchase",
+      "cart": "Cart",
       "logo_aria": "HolyFans home",
       "nav_aria": "Main navigation"
     },
@@ -231,7 +217,7 @@
       "discover_title": "Discover HolyFans",
       "discover_body": "Premium Christian clothing — faith you'll want to share.",
       "discover_cta": "Shop now",
-      "sold_out": "Coming Soon"
+      "sold_out": "Sold Out"
     }
   },
   "promotion": {

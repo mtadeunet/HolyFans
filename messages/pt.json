@@ -4,10 +4,10 @@
     "toggle_language": "Mudar de idioma"
   },
   "navigation": {
-    "about": "Sobre Nós",
+    "shop": "Loja",
     "contact": "Contacto",
     "faq": "Perguntas Frequentes",
-    "cart": "Compra",
+    "cart": "Carrinho",
     "logo_aria": "Página inicial da HolyFans",
     "toggle_menu": "Alternar menu"
   },
@@ -43,7 +43,7 @@
         "questions": {
           "q1": {
             "question": "Quanto tempo demora o envio?",
-            "answer": "Os tempos de envio variam por localização: Portugal (2-3 dias úteis), Europa (5-7 dias úteis), Internacional (10-15 dias úteis). Receberá informações de rastreamento assim que a sua encomenda for enviada."
+            "answer": "Enviamos para Portugal (2–4 dias úteis) e para todos os países da UE (3–7 dias úteis). Envio gratuito em encomendas superiores a 100 €."
           }
         }
       }
@@ -167,26 +167,12 @@
   "footer": {
     "brand_story": "Fé que vai querer partilhar",
     "brand_description": "Criamos roupa de qualidade que permite expressar a sua fé com estilo e confiança.",
-    "newsletter_title": "Receba Ofertas Exclusivas",
-    "newsletter_description": "Subscreva para receber 10% de desconto na sua primeira compra.",
-    "newsletter_placeholder": "O seu email",
-    "newsletter_button": "Subscrever",
-    "copyright": "© 2024 HolyFans. Todos os direitos reservados.",
+    "copyright": "© 2025 HolyFans. Todos os direitos reservados.",
     "privacy": "Privacidade",
     "terms": "Termos e Condições",
-    "shop": {
-      "title": "Loja",
-      "products": "Produtos",
-      "sizing_guide": "Guia de Tamanhos",
-      "care_instructions": "Instruções de Cuidado",
-      "shipping_info": "Informação de Envio"
-    },
     "customer_care": {
       "title": "Apoio ao Cliente",
-      "contact": "Contacte-nos",
-      "faq": "FAQ",
-      "returns": "Devoluções e Trocas",
-      "tracking": "Rastreio de Encomendas"
+      "contact": "Contacte-nos"
     }
   },
   "feed": {
@@ -195,7 +181,7 @@
       "shop": "Loja",
       "faq": "FAQ",
       "contact": "Contacto",
-      "cart": "Compra",
+      "cart": "Carrinho",
       "logo_aria": "Página inicial da HolyFans",
       "nav_aria": "Navegação principal"
     },
@@ -231,7 +217,7 @@
       "discover_title": "Descubra a HolyFans",
       "discover_body": "Roupa cristã premium — fé que vai querer partilhar.",
       "discover_cta": "Comprar agora",
-      "sold_out": "Em Breve"
+      "sold_out": "Esgotado"
     }
   },
   "promotion": {

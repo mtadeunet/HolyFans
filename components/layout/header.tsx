@@ -96,7 +96,7 @@ export default function Header({ purchaseSurfaceEnabled }: HeaderProps) {
               renders there. */}
           <div className="hidden md:flex items-center space-x-8">
             <Link href="/#products" className={navLinkClass}>
-              {t('about')}
+              {t('shop')}
             </Link>
             <Link href="/#post-faq" className={navLinkClass}>
               {t('faq')}
@@ -151,7 +151,7 @@ export default function Header({ purchaseSurfaceEnabled }: HeaderProps) {
                 onClick={() => setIsMenuOpen(false)}
                 className={mobileNavLinkClass}
               >
-                {t('about')}
+                {t('shop')}
               </Link>
               <Link
                 href="/#post-faq"
