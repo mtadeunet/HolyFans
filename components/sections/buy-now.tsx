@@ -432,11 +432,16 @@ export default function BuyNow({
                   <s className="mr-2 text-sm font-normal text-text-secondary">
                     {formatPrice(
                       PRODUCT.compareAtPrice * quantity,
-                      PRODUCT.currency
+                      PRODUCT.currency,
+                      locale
                     )}
                   </s>
                 )}
-                {formatPrice(PRODUCT.price * quantity, PRODUCT.currency)}
+                {formatPrice(
+                  PRODUCT.price * quantity,
+                  PRODUCT.currency,
+                  locale
+                )}
               </p>
             </div>
 

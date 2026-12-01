@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/lib/navigation';
 import {
   FITS,
@@ -37,8 +37,9 @@ interface SuggestionsRailProps {
  * legal links (privacy, terms) at its foot." and "the Suggestions Rail
  * also joins — it renders at wider viewports only."
  *
- * The Feed Shell's right column: a suggestion card per fit (fit name,
- * EUR price, sold-out badge — shown but never linked), each linking
+ * The Feed Shell's right column: a suggestion card per fit (product
+ * name, EUR price, sold-out badge — shown but never linked; multiple
+ * fits append the fit label as a disambiguator), each linking
  * the fit's shopper-facing representative — the first purchasable
  * Variant, or the flag-agnostic representative on a fully sold-out
  * fit — plus a discovery CTA card, and the legal links at its foot.
@@ -54,18 +55,23 @@ export default function SuggestionsRail({
   const t = useTranslations('feed.suggestions');
   const tProduct = useTranslations('product');
   const tFooter = useTranslations('footer');
+  const locale = useLocale();
 
-  // One suggestion card per fit in Product Data, derived generically —
-  // a fit's localized label resolves through the `product.fit.<fit>`
-  // message key, so a fit entering or leaving the catalog needs no
-  // component change.
+  // One suggestion card per fit in Product Data, derived generically.
+  // The card leads with the product name; the fit label only joins as a
+  // disambiguator when the catalog carries multiple fits, so the current
+  // single-fit catalog does not present the fit as though it were the
+  // product.
   const variants = FITS.map((fit) => ({
     // Implements ADR 00-010 - "Fit-level surfaces ... present the
     // fit's first purchasable Variant": the card's representative is
     // the first purchasable Variant of its fit, so a flagged Variant
     // never turns the card into the purchasable path's dead end.
     variant: purchasableRepresentative(PRODUCT.variants[fit], stockFlags),
-    label: tProduct(`fit.${fit}`),
+    label:
+      FITS.length > 1
+        ? `${tProduct('name')} — ${tProduct(`fit.${fit}`)}`
+        : tProduct('name'),
   }));
 
   return (
@@ -96,11 +102,15 @@ export default function SuggestionsRail({
                       only): struck through next to the current price. */}
                   {PRODUCT.compareAtPrice !== undefined && (
                     <s className="mr-1.5">
-                      {formatPrice(PRODUCT.compareAtPrice, PRODUCT.currency)}
+                      {formatPrice(
+                        PRODUCT.compareAtPrice,
+                        PRODUCT.currency,
+                        locale
+                      )}
                     </s>
                   )}
                   <span className="font-medium text-text-primary">
-                    {formatPrice(PRODUCT.price, PRODUCT.currency)}
+                    {formatPrice(PRODUCT.price, PRODUCT.currency, locale)}
                   </span>
                 </p>
               </div>

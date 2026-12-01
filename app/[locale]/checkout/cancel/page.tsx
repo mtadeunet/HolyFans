@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import Link from 'next/link';
+import { Link } from '@/lib/navigation';
 import { getTranslations } from 'next-intl/server';
 import { isPurchaseSurfaceEnabled } from '@/lib/purchase-surface';
 import TestModeBanner from '@/components/ui/test-mode-banner';
@@ -14,22 +14,14 @@ import TestModeBanner from '@/components/ui/test-mode-banner';
  * Behind the same fail-closed `PURCHASE_SURFACE_ENABLED` gate as the
  * checkout page: `notFound()` when the flag is unset.
  *
- * @param params - Route params; `locale` builds the link back into the
- *   matching Locale tree's checkout page (ADR 00-005).
  * @returns The localized "checkout canceled" state.
  */
-export default async function CheckoutCancelPage({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
+export default async function CheckoutCancelPage() {
   const t = await getTranslations('purchase.cancel_page');
 
   if (!isPurchaseSurfaceEnabled()) {
     notFound();
   }
-
-  const { locale } = await params;
 
   return (
     <main className="min-h-screen">
@@ -60,10 +52,9 @@ export default async function CheckoutCancelPage({
             <div className="bg-surface rounded-xl p-6 border-2 border-accent/20">
               <p className="text-text-secondary">{t('description')}</p>
             </div>
-            <Link
-              href={`/${locale}/checkout`}
-              className="btn-primary inline-block"
-            >
+            {/* Locale prefix is applied by lib/navigation's Link
+                (ADR 00-005) — no manual `/{locale}` interpolation. */}
+            <Link href="/checkout" className="btn-primary inline-block">
               {t('back_to_checkout')}
             </Link>
           </div>

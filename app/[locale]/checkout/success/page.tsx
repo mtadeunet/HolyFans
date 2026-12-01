@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import Link from 'next/link';
+import { Link } from '@/lib/navigation';
 import { getTranslations } from 'next-intl/server';
 import { isPurchaseSurfaceEnabled } from '@/lib/purchase-surface';
 import { getStripeClient } from '@/lib/stripe';
