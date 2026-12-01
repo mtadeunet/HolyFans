@@ -34,7 +34,12 @@ the path `/qrcoderedirect` on the Store Domain.
   request time and issues an HTTP redirect to it.
 - The destination is operator-editable through the Admin Console: the route
   can be repointed to a campaign, product drop, or external profile at any
-  time, without a redeploy and without reprinting materials.
+  time, without a redeploy and without reprinting materials. The stored
+  destination is constrained to an absolute `https:` URL — rejected at
+  write time in the Admin Console save and enforced again at read time,
+  where a non-conforming value resolves the site-root fallback, so a
+  `javascript:`/`http:`/garbage value can never reach the `Location`
+  header.
 - The route MUST always resolve successfully (never 404): when no destination
   is configured, or the configuration cannot be read, it redirects to the
   site root — which forwards the visitor to their detected Locale per

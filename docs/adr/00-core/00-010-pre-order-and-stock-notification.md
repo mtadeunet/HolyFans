@@ -93,11 +93,11 @@ ADR 00-015's.
   preselection parameter and a rehydrated Cart line naming a
   non-purchasable Variant select it and present its Pre-order state.
   The action for a non-purchasable selection is always the capture
-  control, never the purchase action. Server-side re-validation against
-  Product Data Availability Flags remains the hard purchase backstop
-  (ADR 00-004): the Stock Flag is a presentation-level override, so an
-  operator who needs a hard stop also flags the Variants off in Product
-  Data.
+  control, never the purchase action. Server-side re-validation at
+  checkout composes the Stock Flags with the Product Data Availability
+  Flags (ADR 00-004): a flagged Variant is refused there too — Product
+  Data remains the outage-proof backstop, since the Site Config read
+  fails open to purchasable when Edge Config cannot be reached.
 - **Stock Flag mechanism.** Each Stock Flag is an operator toggle in
   Site Config — one per Variant in Product Data — the same mechanism as
   the section and chrome toggles: held in Edge Config in production,
@@ -195,14 +195,12 @@ ADR 00-015's.
   path become standing obligations, and the managed store's compromise
   or misconfiguration now touches real data rather than vanity
   counters.
-- The Stock Flag is presentation-level: while a Variant's is on, a
-  stale
-  page or a direct POST can still reach the checkout Route Handler —
-  only the
-  Product Data Availability Flags, enforced by server-side
-  re-validation, are a hard stop. A fail-open Site Config read likewise
-  resolves to purchasable during an Edge Config outage; the Product
-  Data backstop bounds both cases.
+- The Stock Flag's server-side enforcement depends on the Site Config
+  read: the checkout Route Handler composes the flags into Cart
+  re-validation, but that read fails open — during an Edge Config
+  outage a flagged Variant resolves purchasable, and only the Product
+  Data Availability Flags, enforced by the same re-validation, are the
+  outage-proof hard stop.
 - The "we'll notify you" promise is fulfilled by the operator-
   triggered Restock Notification of ADR 00-015, which consumes the
   list and clears each successfully sent address; the capture itself
@@ -256,11 +254,13 @@ ADR 00-015's.
   toggle that applies within seconds without a deploy is exactly Site
   Config's purpose.
 - **Checkout-time enforcement of the Stock Flag (the checkout Route
-  Handler reads it and refuses Sessions)** — Rejected: it makes the
-  fail-open Edge Config read a checkout-path dependency while still
-  failing open on outage — added coupling without hard enforcement.
-  Product Data Availability Flags remain the enforcement path; a hard
-  stop sets them.
+  Handler reads it and refuses Sessions)** — Rejected, superseded:
+  implemented as the compositional rule this decision already states —
+  the handler folds the Stock Flags into server-side Cart re-validation
+  and refuses a flagged Variant. The original objection stands as the
+  bounded posture: the fail-open Site Config read means an outage still
+  resolves purchasable, and Product Data Availability Flags remain the
+  outage-proof hard stop.
 - **A single site-wide Stock Flag** — Rejected: stock posture differs
   per item — a sold-out Variant must not force the still-available
   Variants into the Pre-order state with it, blurring their demand

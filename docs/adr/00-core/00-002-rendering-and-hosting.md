@@ -49,8 +49,11 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
 
 - **Storefront pages are Static Site Generation output served from the
   Hosting Platform's edge network** — every page, for every Locale, is
-  built output delivered at the edge; per-request rendering is confined
-  to an enumerated set. The enumerated render-per-request pages are the
+  built output delivered at the edge, and the framework's generated
+  metadata auxiliaries (`robots.txt`, `sitemap.xml`, the application
+  icon) are static output of the same kind; per-request rendering is
+  confined to an enumerated set. The enumerated render-per-request
+  pages are the
   **Locale tree** — the Locale layout declares request-time rendering,
   so every Locale-prefixed page (the landing, the Product Page and
   Contact Page, and the Profile Routes of ADR 03-004) composes per
@@ -116,8 +119,9 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   - the single checkout Route Handler on the **Node runtime** (required by
     the PSP SDK), which creates Checkout Sessions (ADR 00-004) and reads
     Site Config at request time for the free-shipping threshold it
-    enforces (ADR 03-003) — the same enumerated Site Config channel the
-    Locale layout already uses;
+    enforces (ADR 03-003) and the per-Variant Stock Flags it composes
+    into Cart re-validation (ADR 00-010) — the same enumerated Site
+    Config channel the Locale layout already uses;
   - the **post-checkout session-status read**: the localized
     post-checkout success page renders per request on the Node runtime
     and performs a single read-only retrieval of the just-created
@@ -195,7 +199,7 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   the per-feature consent posture of ADR 00-008, and the Order
   Ledger's customer names, emails, and shipping addresses the
   second, held as the transactional fulfillment/audit record under
-  ADR 00-008's amended posture (ADR 00-015). Profile enumeration
+  ADR 00-008's transactional-data posture. Profile enumeration
   itself is filesystem-based — request-time
   `readdir`s of `public/images/profiles/` and of each profile's own
   folder, with the caption-sidecar `.txt` reads, performed by the
@@ -224,7 +228,7 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
 - Deploys are driven by the Hosting Platform's Git integration (previews per
   change, production from the production branch); CI is a quality gate only
   (ADR 00-007), never a deploy mechanism.
-- **Environment and data isolation follow a three-tier model** — because
+- **Environment and data isolation follow a two-tier model** — because
   environment variables are the only store-selection mechanism the
   Storefront uses, isolation is expressed entirely through env-var target
   scoping on the Hosting Platform:
@@ -241,20 +245,27 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
     development store through `.env.local`, which must never hold
     production store credentials; Site Config stays file-backed through
     `.site-config.local.json`.
-  - the **preview tier** — deployments of the release-candidate branch
-    (`master`) — resolves `preview`-targeted variables scoped to
-    `gitBranch: master`, which carry the production managed store, the
-    production Edge Config connection string (dedicated read token), and
-    the production `NEXT_PUBLIC_*` values. Build-time-inlined public
-    variables must already hold production values at this stage so a
-    promoted deployment needs no rebuild.
-  - the **production tier** — reached only by explicit promotion of a
-    preview deployment (`vercel promote` or dashboard promote), never by
-    automatic branch deploy: the project's production branch is set to a
-    branch nothing pushes to (`release`), so `master` merges produce
-    preview deployments gated behind manual promotion.
-- The Admin Console is password-gated at the edge by the Request-Time
-  Middleware and fails closed when no credential is configured.
+  - the **production tier** — `master` is the project's production
+    branch: work flows feature → `develop` → `master`, and a merge to
+    `master` deploys to production automatically through the Git
+    integration. The deployment resolves the `production`-targeted
+    environment variables, which carry the production managed store,
+    the production Edge Config connection string (dedicated read
+    token), and the production `NEXT_PUBLIC_*` values.
+- The Admin Console is password-gated twice: at the edge by the
+  Request-Time Middleware — hardened with a per-IP failed-attempt
+  throttle, a constant-time credential comparison, and rejection of
+  unset, placeholder, or weak configured passwords — and again inside
+  every admin Server Action, because framework action POSTs dispatch on
+  any route path and never pass the `/admin` path gate; both enforce
+  the same `ADMIN_PASSWORD` credential through one shared verification
+  module and fail closed. Server Action invocation is additionally
+  origin-bound to the canonical Store Domain (its www sibling, and
+  localhost in development) through the framework's Origin/Host
+  check — the allowed set derives from the configured canonical base
+  URL, never a hard-coded identifier list. Baseline security headers
+  apply site-wide — sniffing/framing/referrer/transport/permissions
+  hardening plus a report-only Content Security Policy.
 
 ## Consequences
 
@@ -300,6 +311,11 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   for the first time.
 - Commercial use requires an appropriate (paid) platform tier — a recurring
   cost the prior static-host-free-tier model did not have.
+- A merge to `master` is itself the release — no promotion step stands
+  between an approved change and production. Accepted for a
+  single-operator small team, whose simpler flow it buys; branch
+  discipline on `develop` and the CI quality gate (ADR 00-007) carry
+  the release control a promote step used to provide.
 - The Request-Time Middleware and the Route Handlers are the attack
   surface; each must be hardened (input caps, rate limiting, fail-closed
   auth) and the enumerated set must not grow silently.
@@ -329,3 +345,19 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   capabilities one platform already provides natively.
 - **Self-managed hosting (VPS, bare metal)** — Rejected: maximum operations
   burden for minimum benefit; contradicts the low-operations requirement.
+- **Release-candidate preview tier gated by manual promotion** —
+  Rejected, superseded by owner decision: the prior model set the
+  production branch to `release` (a branch nothing pushes to), deployed
+  `master` merges as `preview`-targeted deployments carrying the
+  production resources, and shipped them by explicit `vercel promote`
+  or dashboard promotion. The single-operator small team preferred the
+  simpler flow — `master` is the production branch and merging to it
+  deploys directly — accepting that the merge itself is the release
+  action.
+- **Admin Console gated at the Request-Time Middleware alone** —
+  Rejected, superseded: framework action POSTs dispatch on any route
+  path and never pass the `/admin` path gate, so a single-layer gate
+  left the admin Server Actions unauthenticated; every action now
+  re-verifies the same credential in-action through the shared
+  verification module, and invocation is origin-bound to the canonical
+  Store Domain.

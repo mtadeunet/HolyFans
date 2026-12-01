@@ -55,12 +55,11 @@ is outbound-only per ADR 00-013; personal-data handling follows the
 ADR 00-008 consent posture — the Stock Notification List's entries
 are used only for the purpose consented to, and retention ends when
 the notification is sent or the operator purges; the webhook
-receiver is a new enumerated Route Handler, which requires amending
-ADR 00-002's boundary and ADR 00-004's no-webhook ruling — both are
-amended by this decision. The persisted Order Ledger likewise
-widens ADR 00-008's personal-data posture — customer order data
-retained under contract-performance rather than per-feature
-consent — and ADR 00-008 is amended by this decision.
+receiver is an enumerated Route Handler within ADR 00-002's
+dynamic-surface boundary and ADR 00-004's checkout contract. The
+persisted Order Ledger sits within ADR 00-008's personal-data
+posture — customer order data retained under contract-performance
+rather than per-feature consent.
 
 ## Decision
 
@@ -146,8 +145,7 @@ fields.
   customer contact detail — email, phone, and shipping address —
   is retained intentionally: it is the detail manual Fulfillment
   ships against — under the
-  transactional-data posture of ADR 00-008 as amended by this
-  decision: the PSP remains the payment system of record and the
+  transactional-data posture of ADR 00-008: the PSP remains the payment system of record and the
   ledger is the fulfillment/audit copy, never a second system of
   record.
 - **Capture Acknowledgment.** The stock-notification Route Handler's
@@ -231,11 +229,10 @@ fields.
 **Negative / trade-offs:**
 - The enumerated boundary grows by two: the webhook receiver and
   the Admin Console send action — the corpus's tightest invariant
-  is loosened, amended deliberately rather than silently.
-- ADR 00-004's explicit no-webhook ruling is reversed: the record
-  now shows the requirement changed (branded lifecycle email), not
-  that the original reasoning was wrong — readers must see that
-  distinction.
+  is loosened by design.
+- The branded lifecycle email depends on the receiver's events
+  rather than on the synchronous redirect — delivery is
+  asynchronous and at-least-once by contract.
 - A public webhook endpoint is a new attack surface: signature
   verification bounds it, but a misconfigured or leaked secret
   admits forged "payment" events that send real emails — the

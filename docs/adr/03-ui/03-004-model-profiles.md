@@ -449,7 +449,7 @@ rules the profile system obeys.
   supplies the roster, and the managed store keeps only the
   per-folder `profile:<slug>` operator documents.
 - **A posts list inside the `profile:<slug>` document (the former
-  post model)** — Superseded: posts began as a stored list of
+  post model)** — Rejected, superseded: posts began as a stored list of
   `{id, media, caption, alt?, likes, visible}` records whose media
   paths pointed into the same folder — a second truth that could
   drift from the files: a listed post whose image was deleted, an

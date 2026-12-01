@@ -432,7 +432,7 @@ composition obeys.
   Rejected: explicit owner exclusion — no user-generated content exists
   to compose, and the catalog is too small to need search.
 - **Authored Post Card scroll kept as the landing's feed body** —
-  Superseded by owner decision: the landing is persona-content-led.
+  Rejected, superseded by owner decision: the landing is persona-content-led.
   The authored registry is reduced to the two interstitial units —
   the limited-edition closing unit carrying the `products`
   navigation anchor and the FAQ island — and the retired units (the

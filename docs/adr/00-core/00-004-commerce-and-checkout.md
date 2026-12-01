@@ -54,10 +54,13 @@ PSP Hosted Checkout**:
   runtime, per ADR 00-002), which:
   - re-validates every Cart line server-side against Product Data — prices,
     Variants, Availability Flags, and Purchase Caps are NEVER taken from the
-    client;
+    client — and composes the Site Config Stock Flags (ADR 00-010) into
+    the same pass, so an operator-flagged Variant is refused at checkout
+    too;
   - creates a Checkout Session describing the validated Cart and the
-    fulfillment details the PSP must collect (shipping address and shipping
-    options, so total cost is shown before payment); because Checkout
+    fulfillment details the PSP must collect (shipping address, a contact
+    phone number for manual Fulfillment, and shipping options, so total
+    cost is shown before payment); because Checkout
     Sessions cannot scope shipping options per country, the shopper
     declares the destination country on the purchase surface before the
     Session is created — `allowed_countries` is locked to that single
@@ -75,7 +78,11 @@ PSP Hosted Checkout**:
     deployment-unaware so every client-visible and shared link stays
     canonical;
   - creates Sessions idempotently — retries never produce duplicate
-    Checkout Sessions;
+    Checkout Sessions; the idempotency key is body-aware (the shopper's
+    attempt identifier fingerprinted with the normalized Cart,
+    destination country, and Locale), so identical retries dedupe while
+    a changed submission mints a fresh Session rather than replaying
+    the stale one;
   - refuses checkout on any Cart/Product Data divergence, surfacing a
     review-and-correct state to the shopper;
   then redirects the shopper to the PSP-hosted payment page. The localized
@@ -105,8 +112,8 @@ PSP Hosted Checkout**:
   A non-purchasable item is never hidden from the purchase surface: it
   presents the Pre-order state of ADR 00-010 — purchasability composes
   every Availability Flag applying to the item with the item's own
-  Stock Flag in Site Config — while server-side re-validation keeps
-  Product Data the hard purchase backstop.
+  Stock Flag in Site Config — while server-side re-validation enforces
+  both Product Data and the Stock Flags at checkout.
 - **Pricing and tax:** all prices are presented and charged in EUR, and the
   displayed price is the final total — the shopper always sees the full
   amount before payment, as required for EU consumer sales. The
@@ -162,10 +169,10 @@ PSP Hosted Checkout**:
 - No automated inventory enforcement: a Variant can be oversold between
   Availability Flag updates. Accepted at launch volumes; must be revisited
   if volume or sell-through speed grows. The Stock Flags (ADR 00-010)
-  are a presentation-level override — while a Variant's flag is on, a
-  stale page or direct POST can still reach the checkout Route
-  Handler, so a hard stop requires the Product Data Availability Flags
-  that re-validation enforces.
+  are enforced at checkout too, but their Site Config read fails open —
+  during an Edge Config outage a flagged Variant resolves purchasable,
+  so the outage-proof hard stop remains the Product Data Availability
+  Flags that re-validation enforces.
 - The Purchase-Surface Gate is a transitional code-level switch:
   unlike Site Config toggles it needs a redeploy to flip — deliberate,
   because a fail-open toggle could silently re-expose the unlaunched

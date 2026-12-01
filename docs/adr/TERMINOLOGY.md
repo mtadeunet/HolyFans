@@ -254,7 +254,9 @@ user-facing documentation.
   country signal), the fail-closed password gate
   on the Admin Console, and canonicalization of Locale-prefixed QR paths to
   the bare QR Redirect Route. Enumerated as part of the dynamic surface in
-  ADR 00-002.
+  ADR 00-002. The current framework version renamed the hook file for this
+  layer (`middleware` → `proxy`) without changing its semantics; the
+  canonical term is unchanged.
 - **Edge Config** — the Hosting Platform's low-latency, edge-replicated
   key-value store, read at request time. It holds Site Config.
 - **Island** — a small, independently interactive client-side component
