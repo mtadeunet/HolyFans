@@ -55,15 +55,27 @@ export type CartValidationResult =
  *
  * Duplicate `variantId` entries are merged (quantities summed) before the
  * checks, since the Cart is keyed per Variant. Validation order per merged
- * line: unknown Variant → Availability Flag → quantity bounds → Purchase
- * Cap. Lines beyond `MAX_CART_LINES` are rejected as `over_cap` with
- * `maxQuantity: 0`.
+ * line: unknown Variant → Availability Flag → Stock Flag → quantity
+ * bounds → Purchase Cap. Lines beyond `MAX_CART_LINES` are rejected as
+ * `over_cap` with `maxQuantity: 0`.
+ *
+ * Implements ADR 00-010: Pre-order and Stock Notification — the per-
+ * Variant Stock Flags compose conjunctively at checkout too: a `true`
+ * flag emits the same `sold_out` correction as an Availability Flag
+ * off, so the operator's redeploy-free toggle is enforced server-side,
+ * not only in presentation. Site Config reads fail open — an absent or
+ * partial `stockFlags` record enforces only the flags actually read.
  *
  * @param lines - Untrusted `{variantId, quantity}` pairs from the request.
+ * @param stockFlags - The Site Config per-Variant Stock Flags
+ *   (`siteConfig.stock`); a `true` entry resolves the Variant sold out.
  * @returns `{ok: true, lines}` with normalized lines when the whole Cart
  *   validates, or `{ok: false, corrections}` describing every divergence.
  */
-export function validateCart(lines: CheckoutLineInput[]): CartValidationResult {
+export function validateCart(
+  lines: CheckoutLineInput[],
+  stockFlags?: Partial<Record<string, boolean>>
+): CartValidationResult {
   const merged = new Map<string, number>();
   for (const line of lines) {
     merged.set(
@@ -90,6 +102,14 @@ export function validateCart(lines: CheckoutLineInput[]): CartValidationResult {
     }
 
     if (!variant.available) {
+      corrections.push({ variantId, reason: 'sold_out' });
+      continue;
+    }
+
+    // The Site Config Stock Flag composes with the Availability Flag
+    // (ADR 00-010): the operator's live toggle is enforced here with
+    // the same `sold_out` correction the presentation layer implies.
+    if (stockFlags?.[variantId] === true) {
       corrections.push({ variantId, reason: 'sold_out' });
       continue;
     }

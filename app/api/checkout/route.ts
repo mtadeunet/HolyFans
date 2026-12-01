@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { allowRequest, clientIp, readCappedJson } from '@/lib/api-guard';
@@ -210,9 +210,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'invalid_request' }, { status: 400 });
   }
 
-  // Server-side re-validation: prices, Variants, Availability Flags, and
-  // Purchase Caps come only from Product Data (ADR 00-004).
-  const validation = validateCart(body.items);
+  const siteConfig = await getSiteConfig();
+
+  // Server-side re-validation: prices, Variants, Availability Flags,
+  // and Purchase Caps come only from Product Data (ADR 00-004) — and
+  // the Site Config Stock Flags compose with them (ADR 00-010), so the
+  // operator's live per-Variant toggle is enforced here, not only in
+  // the presentation layer: a flagged Variant answers `sold_out` drift.
+  const validation = validateCart(body.items, siteConfig.stock);
   if (!validation.ok) {
     return NextResponse.json(
       { error: 'cart_drift', corrections: validation.corrections },
@@ -227,8 +232,6 @@ export async function POST(request: NextRequest) {
       { status: 502 }
     );
   }
-
-  const siteConfig = await getSiteConfig();
 
   /**
    * Implements ADR 00-004: Commerce and Checkout - amounts derive only
@@ -323,6 +326,14 @@ export async function POST(request: NextRequest) {
      * Customers in the Dashboard for the operator's manual Fulfillment.
      */
     customer_creation: 'always',
+    /**
+     * Implements ADR 00-004: Commerce and Checkout - "the fulfillment
+     * details the PSP must collect" — the customer phone number joins
+     * the collected shipping details: the Order Ledger records
+     * `customer_details.phone` (ADR 00-015) and manual Fulfillment
+     * ships against it.
+     */
+    phone_number_collection: { enabled: true },
     line_items: validation.lines.map(({ variant, quantity }) => {
       const priceId = STRIPE_PRICE_IDS[variant.id];
       return priceId
@@ -361,9 +372,38 @@ export async function POST(request: NextRequest) {
     cancel_url: `${origin}/${body.locale}/checkout/cancel`,
   };
 
+  /**
+   * Implements ADR 00-004: Commerce and Checkout - "creates Sessions
+   * idempotently — retries never produce duplicate Checkout Sessions".
+   *
+   * The idempotency key is body-aware: `attemptId` alone is minted once
+   * per mounted purchase session, and Stripe replays the FIRST response
+   * for a repeated key even when the payload changed — a shopper who
+   * adjusts country or quantity after a failed handoff would silently
+   * receive the stale Session (wrong country lock, wrong rate). The
+   * fingerprint is a deterministic short hash of the normalized
+   * submission — sorted Variant/quantity pairs, destination country,
+   * Locale — so identical retries still dedupe while any changed input
+   * mints a new Session. The `attemptId` prefix is bounded so the key
+   * always fits Stripe's 255-character idempotency limit.
+   */
+  const fingerprint = createHash('sha256')
+    .update(
+      JSON.stringify({
+        items: validation.lines
+          .map(({ variant, quantity }) => [variant.id, quantity] as const)
+          .sort(([a], [b]) => a.localeCompare(b)),
+        shippingCountry: body.shippingCountry,
+        locale: body.locale,
+      })
+    )
+    .digest('hex')
+    .slice(0, 16);
+  const idempotencyKey = `${body.attemptId.slice(0, 128)}:${fingerprint}`;
+
   try {
     const session = await stripe.checkout.sessions.create(params, {
-      idempotencyKey: body.attemptId,
+      idempotencyKey,
     });
     if (!session.url) {
       return NextResponse.json(

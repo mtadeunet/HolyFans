@@ -85,6 +85,44 @@ describe('validateCart', () => {
     }
   });
 
+  it('rejects a variant flagged out in Site Config stock flags (ADR 00-010)', () => {
+    const result = validateCart([{ variantId: AVAILABLE_ID, quantity: 1 }], {
+      [AVAILABLE_ID]: true,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.corrections).toEqual([
+        { variantId: AVAILABLE_ID, reason: 'sold_out' },
+      ]);
+    }
+  });
+
+  it('enforces stock flags only for variants they name — sibling lines pass', () => {
+    const result = validateCart(
+      [
+        { variantId: AVAILABLE_ID, quantity: 1 },
+        { variantId: AVAILABLE_L_ID, quantity: 1 },
+      ],
+      { [AVAILABLE_ID]: true }
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.corrections).toEqual([
+        { variantId: AVAILABLE_ID, reason: 'sold_out' },
+      ]);
+    }
+  });
+
+  it('treats a false or absent stock flag as purchasable', () => {
+    const result = validateCart([{ variantId: AVAILABLE_ID, quantity: 1 }], {
+      [AVAILABLE_ID]: false,
+    });
+    expect(result).toEqual({
+      ok: true,
+      lines: [{ variant: PRODUCT.variants.female[0], quantity: 1 }],
+    });
+  });
+
   it('clamps an over-cap quantity to the Purchase Cap', () => {
     const result = validateCart([
       { variantId: AVAILABLE_ID, quantity: CAP + 3 },
