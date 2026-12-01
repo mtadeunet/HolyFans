@@ -134,16 +134,16 @@ describe('thankYouEmail — customer-facing, session Locale (ADR 00-015)', () =>
     const { subject, text, html } = thankYouEmail('pt');
     expect(subject).toBe('Obrigado pela sua encomenda');
     // The {name} tag falls back to the Locale's word with no name.
-    expect(text).toContain('Obrigado pela sua encomenda, cliente!');
+    expect(text).toContain('Olá cliente — obrigado pela sua encomenda!');
     // The old body and blessing merge into the single body field.
     expect(text).toContain('uma bênção para si');
-    expect(html).toContain('Obrigado pela sua encomenda, cliente!');
+    expect(html).toContain('Olá cliente — obrigado pela sua encomenda!');
   });
 
   it('renders the en copy', () => {
     const { subject, text } = thankYouEmail('en');
     expect(subject).toBe('Thank you for your order');
-    expect(text).toContain('Thank you for your order, friend!');
+    expect(text).toContain('Hi there — thank you for your order!');
     expect(text).toContain('a blessing to you');
   });
 
@@ -151,7 +151,11 @@ describe('thankYouEmail — customer-facing, session Locale (ADR 00-015)', () =>
     'greets the customer by name when one is provided (%s)',
     (locale) => {
       const { text } = thankYouEmail(locale, { customerName: 'Maria' });
-      expect(text).toContain(', Maria!');
+      expect(text).toContain(
+        locale === 'pt'
+          ? 'Olá Maria — obrigado pela sua encomenda!'
+          : 'Hi Maria — thank you for your order!'
+      );
     }
   );
 
@@ -340,7 +344,7 @@ describe('operator copy overrides — Site Config `emails` group (ADR 00-013)', 
     const anonymous = thankYouEmail('pt');
     expect(anonymous.text).toContain('cliente');
     const anonymousEn = thankYouEmail('en');
-    expect(anonymousEn.text).toContain('friend');
+    expect(anonymousEn.text).toContain('there');
   });
 
   it('formats {date} via Intl.DateTimeFormat in the send Locale', () => {

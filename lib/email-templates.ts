@@ -414,7 +414,7 @@ export const EMAIL_SHARED_TAGS: readonly string[] = [
  */
 const EMAIL_NAME_FALLBACK: Record<Locale, string> = {
   pt: 'cliente',
-  en: 'friend',
+  en: 'there',
 };
 
 /**
@@ -783,12 +783,12 @@ export type EmailSendCopy = {
 const THANK_YOU_COPY: Record<Locale, EmailSendCopy> = {
   pt: {
     subject: 'Obrigado pela sua encomenda',
-    heading: 'Obrigado pela sua encomenda, {name}!',
+    heading: 'Olá {name} — obrigado pela sua encomenda!',
     body: 'A sua compra foi confirmada e vamos começar a preparar a sua peça com todo o cuidado que ela merece. Receberá também o recibo de pagamento do nosso parceiro de pagamentos.\n\nQue esta peça seja uma bênção para si — e uma forma elegante de partilhar a sua fé.',
   },
   en: {
     subject: 'Thank you for your order',
-    heading: 'Thank you for your order, {name}!',
+    heading: 'Hi {name} — thank you for your order!',
     body: 'Your purchase is confirmed and we will start preparing your piece with all the care it deserves. You will also receive a payment receipt from our payment provider.\n\nMay this piece be a blessing to you — and an elegant way to share your faith.',
   },
 };
