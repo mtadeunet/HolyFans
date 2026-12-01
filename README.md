@@ -1,10 +1,10 @@
 # HolyFans - Faith-Based Clothing E-Commerce
 
-A modern e-commerce platform for faith-based clothing, built with Next.js 14 and featuring complete internationalization support.
+A modern e-commerce platform for faith-based clothing, built with Next.js 16 and featuring complete internationalization support.
 
 ## 🚀 Features
 
-- **Modern Tech Stack**: Next.js 14, React 18, TypeScript, Tailwind CSS
+- **Modern Tech Stack**: Next.js 16, React 19, TypeScript, Tailwind CSS
 - **Internationalization**: Complete Portuguese and English language support with next-intl
 - **E-Commerce**: Full shopping cart and checkout functionality
 - **Responsive Design**: Mobile-first design with Tailwind CSS
@@ -13,7 +13,7 @@ A modern e-commerce platform for faith-based clothing, built with Next.js 14 and
 
 ## 🛠️ Technical Stack
 
-- **Framework**: Next.js 14 with App Router
+- **Framework**: Next.js 16 with App Router
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
 - **Internationalization**: next-intl
