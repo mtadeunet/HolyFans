@@ -60,9 +60,10 @@ type CheckoutFailure =
  * stepper clamped to the Variant's Purchase Cap, the price, and a
  * single action. Every Variant in Product Data stays visible and
  * selectable — a fit selector renders only when more than one fit
- * exists, a size selector only when the selected fit carries more than
- * one Variant, and a lone Variant of a lone fit shows a compact static
- * label instead. A Variant is purchasable exactly when its
+ * exists, and a size selector only when the selected fit carries more
+ * than one Variant. A lone fit carries no shopper-facing fit label:
+ * the product name already names the single offer. A Variant is
+ * purchasable exactly when its
  * Availability Flag is on AND its own Stock Flag in Site Config is
  * off (the conjunctive composition of ADR 00-010): a purchasable
  * selection offers the single purchase action, a non-purchasable one
@@ -447,10 +448,8 @@ export default function BuyNow({
 
             {/* Variant selection (ADR 00-010): every fit stays
                 selectable — a fit choice only exists when Product Data
-                carries more than one fit; a lone fit renders as a
-                compact static label (with the size appended only when
-                it also carries a single Variant), no `choose_fit`
-                heading. */}
+                carries more than one fit. A lone fit renders no fit
+                label: the product name already names the single offer. */}
             {FITS.length > 1 ? (
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-text-primary">
@@ -497,11 +496,6 @@ export default function BuyNow({
                   })}
                 </div>
               </div>
-            ) : FITS.length === 1 ? (
-              <p className="text-sm text-text-secondary">
-                {tProduct(`fit.${selectedFit}`)}
-                {fitVariants.length === 1 && ` · ${variant.size}`}
-              </p>
             ) : null}
 
             {/* Size selection (ADR 00-010): sold-out size Variants
