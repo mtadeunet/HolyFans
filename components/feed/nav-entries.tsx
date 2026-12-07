@@ -24,10 +24,10 @@ export interface FeedNavEntry {
   href: string;
   /** `true` for an external link (opens in a new tab). */
   external?: boolean;
-  /** `true` marks an internal locale-routed path (the purchase surface,
-   *  the Contact Page, or a `/{locale}#<anchor>` return link on the
-   *  purchase/contact routes), rendered through the localized `Link`
-   *  rather than a raw anchor. */
+  /** `true` marks an internal locale-routed path (the shop entry, the
+   *  purchase surface, the Contact Page, or a `/{locale}#<anchor>`
+   *  return link on the purchase/contact routes), rendered through the
+   *  localized `Link` rather than a raw anchor. */
   internal?: boolean;
   /** `true` marks the entry as purchase-surface gated — filtered out by
    *  `buildFeedNavEntries` while the gate is closed. */
@@ -52,14 +52,18 @@ export interface FeedNavEntry {
  *
  * The cart entry is filtered by the fail-closed purchase-surface gate
  * (ADR 00-004 / plan M0): absent entirely while
- * `PURCHASE_SURFACE_ENABLED` is not `'true'`.
+ * `PURCHASE_SURFACE_ENABLED` is not `'true'`. The shop entry is never
+ * gated: it is always a locale-routed internal link to the Product
+ * Page (`/checkout`), on every route and under either flag state.
  *
  * @param purchaseSurfaceEnabled - Server-evaluated gate; `false` removes
- *   the cart entry so no `/checkout` anchor renders.
+ *   the cart entry so no cart `/checkout` anchor renders (the always-on
+ *   shop entry still links there).
  * @param returnToFeed - `true` off the landing (purchase and contact
- *   routes): in-feed anchor entries become `/{locale}#<anchor>` Links
- *   back to the landing's feed units (ADR 03-002) instead of same-page
- *   anchors.
+ *   routes): in-feed anchor entries (home, faq) become
+ *   `/{locale}#<anchor>` Links back to the landing's feed units
+ *   (ADR 03-002) instead of same-page anchors. The shop entry is
+ *   unaffected — it targets the Product Page, not a feed unit.
  * @returns The ordered, fully gated navigation entries.
  */
 export function buildFeedNavEntries(
@@ -95,9 +99,13 @@ export function buildFeedNavEntries(
         </svg>
       ),
     },
+    // Shop: always an internal locale-routed link to the Product Page
+    // (the purchase surface at `/checkout`) — never a feed-unit anchor,
+    // never purchase-surface gated, on every route the shell composes.
     {
       key: 'shop',
-      ...feedHref('products'),
+      href: '/checkout',
+      internal: true,
       icon: (
         <svg
           className="h-6 w-6"

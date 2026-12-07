@@ -28,10 +28,11 @@ interface HeaderProps {
  * header/footer chrome"; `ChromeFrame` suppresses this header on the
  * Locale landing roots.
  *
- * Since the header now only renders off the landing, its entries are
- * locale-aware Links pointing back at the landing's Feed Shell anchors
- * (`#products`, `#post-faq`) rather than scroll targets on the current
- * page. The Contact entry links to the Contact Page — the Inbound
+ * Since the header now only renders off the landing, its faq entry is a
+ * locale-aware Link pointing back at the landing's Feed Shell anchor
+ * (`#post-faq`) rather than a scroll target on the current page, while
+ * the shop entry links to the Product Page (`/checkout`). The Contact
+ * entry links to the Contact Page — the Inbound
  * Contact Surface's click-to-chat channel is withdrawn (ADR 00-009,
  * ADR 00-014), so there is no deep link to build or
  * fail-closed omission to gate. All links go through
@@ -91,11 +92,11 @@ export default function Header({ purchaseSurfaceEnabled }: HeaderProps) {
             />
           </Link>
 
-          {/* Desktop Navigation — Links back into the landing's feed
-              anchors; targets are landing-only since this header never
-              renders there. */}
+          {/* Desktop Navigation — shop links to the Product Page; faq
+              links back into the landing's feed anchors since this
+              header never renders there. */}
           <div className="hidden md:flex items-center space-x-8">
-            <Link href="/#products" className={navLinkClass}>
+            <Link href="/checkout" className={navLinkClass}>
               {t('shop')}
             </Link>
             <Link href="/#post-faq" className={navLinkClass}>
@@ -147,7 +148,7 @@ export default function Header({ purchaseSurfaceEnabled }: HeaderProps) {
           <div className="md:hidden absolute top-full left-0 right-0 bg-background border-b border-border">
             <div className="container py-2">
               <Link
-                href="/#products"
+                href="/checkout"
                 onClick={() => setIsMenuOpen(false)}
                 className={mobileNavLinkClass}
               >

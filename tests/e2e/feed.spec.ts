@@ -29,8 +29,9 @@
  *
  * Implements ADR 03-002 - "on the Product Page routes, entries that
  * target landing feed units return the shopper to that unit on the
- * landing within the same Locale" (Nav Rail and bottom-band entries
- * resolve to `/{locale}#<anchor>` on `/checkout`), "the collapse is
+ * landing within the same Locale" (the home/faq Nav Rail and
+ * bottom-band entries resolve to `/{locale}#<anchor>` on `/checkout`;
+ * the shop entry instead targets the Product Page itself), "the collapse is
  * identical on every route the shell composes — the Product Page
  * routes get the same bands", and "an available Variant suggestion
  * selects that Variant on the surface" (the Suggestions Rail cards
@@ -355,10 +356,12 @@ test.describe('Feed Shell — Post Cards', () => {
 test.describe('Feed Shell — navigation entries', () => {
   // Implements ADR 03-002 - Nav Rail entries are "store-purpose only —
   // landing sections, the purchase surface, and the contact channel".
-  // On the landing itself the feed-unit entries are same-page `#anchor`
-  // links; the home/shop/faq entries are never purchase-gated, so this
-  // holds under both flag states.
-  test('on the landing the Nav Rail feed entries use same-page #anchors', async ({
+  // On the landing itself the feed-unit entries (home, faq) are
+  // same-page `#anchor` links, while the shop entry is always a
+  // locale-routed link to the Product Page (`/en/checkout`); the
+  // home/shop/faq entries are never purchase-gated, so this holds
+  // under both flag states.
+  test('on the landing the Nav Rail entries use same-page #anchors and the shop entry links to the Product Page', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -366,8 +369,10 @@ test.describe('Feed Shell — navigation entries', () => {
     const rail = navRail(page);
     // `#feed` matches both the brand mark and the home entry.
     await expect(rail.locator('a[href="#feed"]').first()).toBeVisible();
-    await expect(rail.locator('a[href="#products"]')).toBeVisible();
     await expect(rail.locator('a[href="#post-faq"]')).toBeVisible();
+    // The shop entry targets the Product Page — `.first()` because the
+    // gated cart entry shares the href when the surface is enabled.
+    await expect(rail.locator('a[href="/en/checkout"]').first()).toBeVisible();
   });
 });
 
@@ -482,8 +487,8 @@ test.describe('Feed Shell — purchase path (flag enabled)', () => {
     // Implements ADR 03-002 - "on the Product Page routes, entries
     // that target landing feed units return the shopper to that unit
     // on the landing within the same Locale": the Nav Rail's feed-unit
-    // entries resolve to `/{locale}#<anchor>`; the purchase entry keeps
-    // pointing at the same-Locale checkout.
+    // entries (home, faq) resolve to `/{locale}#<anchor>`; the shop and
+    // purchase entries keep pointing at the same-Locale checkout.
     test(`/${locale}/checkout Nav Rail feed entries return to the landing's feed units`, async ({
       page,
     }) => {
@@ -491,11 +496,11 @@ test.describe('Feed Shell — purchase path (flag enabled)', () => {
       await page.goto(`/${locale}/checkout`);
       const rail = navRail(page);
       await expect(rail.locator(`a[href="/${locale}#feed"]`)).toBeVisible();
-      await expect(rail.locator(`a[href="/${locale}#products"]`)).toBeVisible();
       await expect(rail.locator(`a[href="/${locale}#post-faq"]`)).toBeVisible();
       // The brand mark still anchors the shell's own center column.
       await expect(rail.locator('a[href="#feed"]').first()).toBeVisible();
-      // The purchase entry resolves to the same-Locale checkout.
+      // The shop and purchase entries both resolve to the same-Locale
+      // checkout — `.first()` because they share the href.
       await expect(
         rail.locator(`a[href="/${locale}/checkout"]`).first()
       ).toBeVisible();
