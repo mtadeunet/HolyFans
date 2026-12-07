@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { allowRequest, clientIp, readCappedJson } from '@/lib/api-guard';
 import { parseContactBody } from '@/lib/contact';
 import { getEmailConfig, sendEmail } from '@/lib/email';
-import { contactRelay } from '@/lib/email-templates';
-import { locales } from '@/lib/i18n';
+import { contactAckEmail, contactRelay } from '@/lib/email-templates';
+import { locales, type Locale } from '@/lib/i18n';
 
 /**
  * Implements ADR 00-002: Rendering and Hosting Model — "One new Route
@@ -37,13 +37,16 @@ const RATE_LIMIT = 5;
 const requestLog = new Map<string, number[]>();
 
 /**
- * Implements ADR 00-014: Contact Channel — "On success it performs
- * exactly one send through the delivery channel: the message body and
- * the visitor's name and address to the Support Inbox, with
- * `Reply-To` set to the visitor's email so the operator answers by
- * replying. The submitted content is never logged and never written
- * to the managed store — the delivered email in the Support Inbox is
- * the record."
+ * Implements ADR 00-014 as amended: Contact Channel — on success the
+ * handler first performs the operator-facing relay through the
+ * delivery channel: the message body and the visitor's name and
+ * address to the Support Inbox, with `Reply-To` set to the visitor's
+ * email so the operator answers by replying. The submitted content is
+ * never logged and never written to the managed store — the delivered
+ * email in the Support Inbox is the authoritative record. After that
+ * relay is accepted, the visitor receives a fixed-template
+ * acknowledgment; the courtesy send is best-effort and never changes
+ * the success the relay already established.
  *
  * Gate posture (ADR 00-014): "it is NOT behind the Purchase-Surface
  * Gate and must work pre-launch" — unlike the checkout and
@@ -97,8 +100,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'contact_unavailable' }, { status: 503 });
   }
 
-  // Exactly one send (ADR 00-014): visitor content to the Support
-  // Inbox, Reply-To set to the visitor's address.
+  // The authoritative send (ADR 00-014 as amended): visitor content to
+  // the Support Inbox, Reply-To set to the visitor's address. A relay
+  // failure preserves the original contract exactly — 502, and no
+  // visitor acknowledgment is attempted for a message that did not
+  // reach the operator.
   const sent = await sendEmail({
     to: config.supportInbox,
     toName: config.supportName,
@@ -113,6 +119,25 @@ export async function POST(request: NextRequest) {
   });
   if (!sent) {
     return NextResponse.json({ error: 'contact_unavailable' }, { status: 502 });
+  }
+
+  // Best-effort visitor acknowledgment (ADR 00-014 as amended): the
+  // relay is already the record, so a failed courtesy send logs only
+  // the failure fact — never the visitor address or submitted content
+  // (ADR 00-008) — and the submission still answers `{ok: true}`.
+  // `sendEmail` resolves `false` on its failure paths rather than
+  // throwing (`lib/email.ts`). The fixed template echoes nothing from
+  // the visitor's message or subject; `Reply-To` is the Support Inbox,
+  // consistent with the channel's other customer-facing sends.
+  const acknowledged = await sendEmail({
+    to: submission.email,
+    replyTo: config.supportInbox,
+    ...contactAckEmail(submission.locale as Locale, {
+      visitorName: submission.name,
+    }),
+  });
+  if (!acknowledged) {
+    console.error('[contact] acknowledgment send failed');
   }
 
   return NextResponse.json({ ok: true });

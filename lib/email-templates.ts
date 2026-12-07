@@ -25,18 +25,22 @@ import { SITE_CONFIG } from '@/lib/constants';
  * purchase CTA stay code-owned. Operator-facing sends (the contact
  * relay, the Operator Order Alert) remain code-fixed."
  *
- * Pure template builders for the channel's five sends: the Contact
- * Form relay, the customer Thank-You Email, the Operator Order Alert,
+ * Pure template builders for the channel's six sends: the Contact
+ * Form relay, the visitor Contact Acknowledgment (ADR 00-014 as
+ * amended), the customer Thank-You Email, the Operator Order Alert,
  * the Capture Acknowledgment, and the Restock Notification. Each
  * returns `{subject, text, html}` —
  * plain text always, a light branded HTML companion for
  * customer-facing mail. Operator-facing mail (the relay and the
  * alert) renders in the Primary Locale; customer-facing mail renders
- * in the recipient's Locale. The three customer-facing builders also
- * accept the whole Site Config `emails` group — the send kind's
- * overrides resolved per field over the in-repo copy tables below
- * plus the shared header/footer resolving over
- * `DEFAULT_SHARED_COPY`.
+ * in the recipient's Locale. The three operator-editable
+ * customer-facing builders also accept the whole Site Config `emails`
+ * group — the send kind's overrides resolved per field over the
+ * in-repo copy tables below plus the shared header/footer resolving
+ * over `DEFAULT_SHARED_COPY`. The Contact Acknowledgment stays
+ * code-fixed like the relay (ADR 00-014 as amended): its abuse
+ * posture admits no operator/visitor-controlled structure and echoes
+ * none of the visitor's message back to them.
  */
 
 /** One rendered email. */
@@ -301,7 +305,9 @@ function htmlShell(body: string, shared?: EmailSharedCopy): string {
  * Notification — is operator-editable Site Config data ... Operator-
  * facing sends (the contact relay, the Operator Order Alert) remain
  * code-fixed." The send kinds an `emails` group may override — the
- * three customer-facing sends only.
+ * three editable customer-facing sends only; the Contact
+ * Acknowledgment remains code-fixed by the abuse posture of
+ * ADR 00-014 as amended.
  */
 export const EMAIL_SEND_KINDS = ['thankYou', 'captureAck', 'restock'] as const;
 export type EmailSendKind = (typeof EMAIL_SEND_KINDS)[number];
@@ -759,6 +765,73 @@ export function contactRelay(input: ContactRelayInput): EmailTemplate {
      <p style="margin:20px 0 0;font-size:12px;color:#6b7280;font-family:system-ui,sans-serif;">
        Responda diretamente a este email para contactar o visitante.
      </p>`
+  );
+  return { subject, text, html };
+}
+
+/* ── Contact Acknowledgment (ADR 00-014 as amended) — visitor-facing,
+   submission Locale. Fixed copy: it confirms receipt without echoing
+   the visitor's subject or message back to them. ── */
+
+/**
+ * The Contact Acknowledgment's fixed per-Locale copy. Unlike the
+ * editable customer-facing sends of ADR 00-013, this is deliberately
+ * outside `EMAIL_SEND_KINDS` (ADR 00-014 as amended): fixed copy only,
+ * with `{name}` as the sole interpolation point. The visitor's own
+ * subject/message never enter this letter — nothing an attacker
+ * controls beyond their own display name may reflect into the send.
+ */
+const CONTACT_ACK_COPY: Record<Locale, EmailSendCopy> = {
+  pt: {
+    subject: 'Recebemos a sua mensagem',
+    heading: 'Olá {name} — obrigado por nos contactar',
+    body: 'Recebemos a sua mensagem e vamos responder para este endereço de email.\n\nAgradecemos o seu contacto e trataremos do seu pedido com todo o cuidado.',
+  },
+  en: {
+    subject: "We've received your message",
+    heading: 'Hi {name} — thank you for reaching out',
+    body: "We've received your message and we'll reply to this email address.\n\nThank you for contacting us — we'll handle your request with care.",
+  },
+};
+
+export interface ContactAckEmailInput {
+  /** The visitor's display name — the only visitor-supplied value
+   *  the fixed copy may interpolate. */
+  visitorName?: string;
+}
+
+/**
+ * Implements ADR 00-014 as amended: after the operator-facing relay,
+ * the visitor receives a fixed-template acknowledgment in their own
+ * Locale. The copy confirms receipt and the reply path only; it is
+ * intentionally not part of the operator-editable `emails` group and
+ * carries no visitor subject or message text. The `{name}` fallback
+ * matches the Thank-You Email's locale-appropriate greeting when the
+ * optional contact-field name is blank, and `interpolateTags`
+ * neutralizes brace/newline tricks in the visitor-controlled value
+ * before the HTML part escapes it.
+ *
+ * @param locale - The submission's Locale (Primary-Locale fallback,
+ *   same as the sibling customer-facing builders).
+ * @param input - The visitor's optional display name.
+ * @returns The rendered `{subject, text, html}` template.
+ */
+export function contactAckEmail(
+  locale: Locale,
+  input: ContactAckEmailInput = {}
+): EmailTemplate {
+  const effective = resolvedEmailLocale(locale);
+  const copy = CONTACT_ACK_COPY[effective];
+  const tags: Record<string, string> = {
+    name: input.visitorName?.trim() || EMAIL_NAME_FALLBACK[effective],
+  };
+  const subject = interpolateTags(copy.subject, tags, true);
+  const heading = interpolateTags(copy.heading, tags, true);
+  const body = interpolateTags(copy.body, tags);
+  const text = [heading, '', body].join('\n');
+  const html = htmlShell(
+    `<p style="margin:0 0 16px;font-size:18px;line-height:1.5;">${emailFieldHtml(heading)}</p>
+     <p style="margin:0;font-size:15px;line-height:1.6;">${emailFieldHtmlMultiline(body)}</p>`
   );
   return { subject, text, html };
 }

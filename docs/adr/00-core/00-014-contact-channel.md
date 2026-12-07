@@ -49,7 +49,7 @@ The contact channel is a **Contact Page inside the Feed Shell**
 carrying a **Contact Form** that relays to the **Support Inbox**
 through the delivery channel of ADR 00-013 — a new enumerated
 contact Route Handler on the Node runtime. Nothing submitted is
-persisted or logged; the delivered email is the record.
+persisted or logged; the emails themselves are the only records.
 
 - **Contact Page.** A Locale-prefixed route — `/<Locale>/contact` —
   hosted in the Feed Shell like the Landing and Product Pages:
@@ -83,13 +83,22 @@ persisted or logged; the delivered email is the record.
   per-IP rate limiting in the shared window, and fail-closed
   behavior — when the delivery channel is unconfigured it answers
   the graceful unavailable state and never reports a success it did
-  not send. On success it performs exactly one send through the
+  not send. On success it performs the relay send through the
   delivery channel: the message body and the visitor's name and
   address to the Support Inbox, with `Reply-To` set to the
-  visitor's email so the operator answers by replying. The
+  visitor's email so the operator answers by replying. After that
+  send succeeds it sends the visitor a fixed-template
+  acknowledgment email in the visitor's Locale, confirming the
+  message was received and that the operator will reply to their
+  address. The acknowledgment echoes nothing the visitor wrote
+  except their name — never the message or subject — so the public
+  form does not become a relay for attacker-controlled content.
+  The acknowledgment is best-effort: its failure never converts a
+  successful relay into an error response, and the relayed message
+  in the Support Inbox remains the authoritative record. The
   submitted content is never logged and never written to the
-  managed store — the delivered email in the Support Inbox is the
-  record, and the channel creates no persisted personal data.
+  managed store — the emails themselves are the only records, and
+  the channel creates no persisted personal data.
 - **Gate posture.** The contact channel is not the purchase
   surface: it is NOT behind the Purchase-Surface Gate and must work
   pre-launch, when support contact matters most.
@@ -98,13 +107,19 @@ persisted or logged; the delivered email is the record.
   challenge script is introduced — it would conflict with the
   Cookieless Analytics posture of ADR 00-008 and degrade the
   premium first impression. The relay sends to exactly one
-  configured address — it cannot be abused to spam arbitrary
-  recipients.
+  configured address. The acknowledgment necessarily goes to the
+  visitor-supplied address, but its fixed template echoes nothing
+  the visitor wrote except their name, so the channel cannot turn
+  the public form into a relay for attacker-controlled content.
+  This matches the stock-notification capture's precedent
+  (ADR 00-010): a courtesy acknowledgment under the same abuse
+  bounds — honeypot, input caps, and per-IP rate limit.
 - **Localization.** Every user-facing string — labels, consent
-  line, states, and the page's copy — is authored in both Locales
-  through the versioned message catalogs (ADR 00-005). The relayed
-  message itself carries the visitor's Locale so the operator can
-  reply in kind.
+  line, states, the page's copy, and the acknowledgment template —
+  is authored in both Locales through the versioned message
+  catalogs (ADR 00-005). The acknowledgment renders in the
+  visitor's Locale, and the relayed message itself carries the
+  visitor's Locale so the operator can reply in kind.
 
 ## Consequences
 
@@ -121,6 +136,9 @@ persisted or logged; the delivered email is the record.
 - Zero persisted personal data: the relay stores nothing, so the
   channel adds no keyspace, no retention obligation beyond the
   mailbox itself, and nothing to join against.
+- The visitor receives a durable, localized receipt without
+  weakening the abuse posture: the acknowledgment is
+  fixed-template and echoes no message or subject content.
 - The nav contact entry becomes ungated and internal — one less
   configuration dependency in the shell's navigation.
 - Pre-launch usable: ungated by the Purchase-Surface Gate, support
@@ -128,12 +146,18 @@ persisted or logged; the delivered email is the record.
 
 **Negative / trade-offs:**
 - A public form that sends email is an abuse target: the rate
-  limit, honeypot, and single-destination design bound it, but a
-  motivated sender can still push messages to the Support Inbox
-  — volume is capped, not zero.
+  limit, honeypot, fixed acknowledgment template, and fixed relay
+  destination bound it, but a motivated sender can still push
+  messages to the Support Inbox or trigger acknowledgment sends —
+  volume is capped, not zero.
 - The relay is a live provider dependency at submit time: a
   delivery-channel outage shows as the unavailable state — honest
   but a dead end for the visitor at that moment.
+- The acknowledgment is a second send per submission and a
+  deliverability surface: it can fail or land in spam after the
+  in-page state already reported success; best-effort scoping
+  keeps that failure from corrupting the authoritative relay
+  result.
 - No spam filtering beyond the honeypot: sophisticated human spam
   passes through to the inbox, where the mailbox's own filtering
   is the backstop.
@@ -141,8 +165,9 @@ persisted or logged; the delivered email is the record.
   vocabulary now covers Landing, Product, and auxiliary in-shell
   pages — a small widening of ADR 00-011's two-kind framing.
 - Sent-state honesty is weaker than the stock capture: a
-  successful send means "accepted by the provider," not "seen by
-  the operator" — a limitation any relay shares.
+  successful relay means "accepted by the provider," not "seen by
+  the operator," and success is reported even if the best-effort
+  acknowledgment later fails — a limitation any relay shares.
 
 ## Alternatives Considered
 
@@ -161,8 +186,8 @@ persisted or logged; the delivered email is the record.
   superseded layout for one page.
 - **Persisting submissions in the managed store (a contact log)**
   — Rejected: creates retained personal data with a retention and
-  deletion burden for zero capability — the delivered email IS the
-  record; the mailbox is the store.
+  deletion burden for zero capability — the relayed email IS the
+  authoritative record; the mailbox is the store.
 - **Third-party form services or chat widgets** — Rejected, as in
   ADR 00-010: external scripts and vendor data-sharing conflict
   with the Cookieless Analytics posture of ADR 00-008 and hand the
@@ -170,12 +195,14 @@ persisted or logged; the delivered email is the record.
 - **CAPTCHA / challenge-response gate** — Rejected: a third-party
   challenge script conflicts with the no-external-script posture;
   the honeypot plus rate limit suffices at this volume, and the
-  relay's single-destination design caps abuse value.
-- **Auto-acknowledgment email to the visitor** — Deferred: a
-  courteous receipt is a second send per submission and a
-  deliverability surface; the in-page confirmation is the
-  acknowledgment at launch. May be revisited if support volume
-  makes it valuable.
+  relay's fixed destination plus the acknowledgment's fixed
+  template cap abuse value.
+- **Auto-acknowledgment email to the visitor** — Deferred,
+  superseded by owner decision: a courteous receipt is a second
+  send per submission and a deliverability surface, so the in-page
+  confirmation was the acknowledgment at launch. The owner has
+  since ruled the durable receipt worthwhile; the decision above
+  now admits it under fixed-template, best-effort bounds.
 - **Keeping WhatsApp as an alternative channel on the page** —
   Rejected: the operator cannot staff chat; presenting an
   unstaffed channel is a broken promise. The surface has since been

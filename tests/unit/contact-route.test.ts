@@ -2,22 +2,24 @@
  * Implements ADR 00-007: Quality Tooling and CI - "Unit tests cover logic
  * with real behavior."
  *
- * Implements ADR 00-014: Contact Channel — the contact Route Handler is
- * "hardened to the norm of the checkout, like, and stock-notification
- * endpoints: input caps on body size and field lengths, strict
- * validation ..., per-IP rate limiting in the shared window, and
- * fail-closed behavior — when the delivery channel is unconfigured it
- * answers the graceful unavailable state and never reports a success it
- * did not send. On success it performs exactly one send ... with
- * `Reply-To` set to the visitor's email". A filled honeypot answers
+ * Implements ADR 00-014 as amended: Contact Channel — the contact Route
+ * Handler is "hardened to the norm of the checkout, like, and
+ * stock-notification endpoints: input caps on body size and field
+ * lengths, strict validation ..., per-IP rate limiting in the shared
+ * window, and fail-closed behavior — when the delivery channel is
+ * unconfigured it answers the graceful unavailable state and never
+ * reports a success it did not send". On success the operator-facing
+ * relay remains authoritative, and the fixed-template visitor
+ * acknowledgment follows it best-effort. A filled honeypot answers
  * `{ok: true}` — the silent success the trap requires.
  *
  * Covers `app/api/contact/route.ts`: the status contract — 400 invalid,
  * 429 rate-limited, 503 unconfigured channel, 502 provider failure, 200
- * success — plus the honeypot's silent 200 and the single-send
- * destination/`Reply-To` wiring. `lib/email` is mocked at the module
- * boundary (the only external dependency); parsing, rate limiting, and
- * the body cap run for real.
+ * success — plus the honeypot's silent 200, the relay and acknowledgment
+ * destination/`Reply-To` wiring, the relay-failure no-ack ordering, and
+ * acknowledgment-failure success semantics. `lib/email` is mocked at
+ * the module boundary (the only external dependency); parsing, rate
+ * limiting, and the body cap run for real.
  *
  * The handler's rate log is module state: each case sends from a unique
  * `x-forwarded-for` IP so cases stay isolated; the 429 case owns its IP.
@@ -140,7 +142,8 @@ describe('POST /api/contact — validation and abuse posture', () => {
         r.json()
       )
     ).toEqual({ error: 'contact_unavailable' });
-    expect(mockedSend).toHaveBeenCalledTimes(5);
+    // Five accepted submissions perform the relay plus acknowledgment pair.
+    expect(mockedSend).toHaveBeenCalledTimes(10);
   });
 });
 
@@ -154,26 +157,58 @@ describe('POST /api/contact — delivery-channel contract (ADR 00-013/00-014)', 
     expect(mockedSend).not.toHaveBeenCalled();
   });
 
-  it('answers 502 when the provider rejects the send', async () => {
+  it('answers 502 when the provider rejects the relay and never attempts the acknowledgment', async () => {
     mockedSend.mockResolvedValue(false);
     const response = await POST(makeRequest(VALID_BODY));
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: 'contact_unavailable' });
+    // The relay is the first and only send attempted on this path —
+    // a message that did not reach the operator must not produce a
+    // false visitor acknowledgment.
+    expect(mockedSend).toHaveBeenCalledTimes(1);
+    expect(mockedSend.mock.calls[0][0].to).toBe('support@example.test');
   });
 
-  it('performs exactly one send to the Support Inbox with Reply-To set to the visitor', async () => {
+  it('relays to the Support Inbox, then sends the fixed acknowledgment to the visitor', async () => {
     const response = await POST(makeRequest(VALID_BODY));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
 
-    expect(mockedSend).toHaveBeenCalledTimes(1);
-    const input = mockedSend.mock.calls[0][0];
-    expect(input.to).toBe('support@example.test');
-    expect(input.replyTo).toBe('user@example.test');
+    expect(mockedSend).toHaveBeenCalledTimes(2);
+    const relay = mockedSend.mock.calls[0][0];
+    expect(relay.to).toBe('support@example.test');
+    expect(relay.replyTo).toBe('user@example.test');
     // The relay template rendered for real — the visitor's words and
     // Locale are in the body, never the visitor's address logged.
-    expect(input.subject).toBe('[Contacto] Order question');
-    expect(input.text).toContain('A synthetic question about an order.');
-    expect(input.text).toContain('Idioma do visitante: pt');
+    expect(relay.subject).toBe('[Contacto] Order question');
+    expect(relay.text).toContain('A synthetic question about an order.');
+    expect(relay.text).toContain('Idioma do visitante: pt');
+
+    const acknowledgment = mockedSend.mock.calls[1][0];
+    expect(acknowledgment.to).toBe('user@example.test');
+    expect(acknowledgment.replyTo).toBe('support@example.test');
+    expect(acknowledgment.subject).toBe('Recebemos a sua mensagem');
+    expect(acknowledgment.text).toContain('Example Visitor');
+    expect(acknowledgment.text).toContain(
+      'vamos responder para este endereço de email'
+    );
+    // Abuse posture (ADR 00-014 as amended): fixed copy plus the name
+    // only — neither visitor-controlled echo field reflects back.
+    expect(acknowledgment.text).not.toContain('Order question');
+    expect(acknowledgment.text).not.toContain(
+      'A synthetic question about an order.'
+    );
+  });
+
+  it('still answers {ok:true} when the best-effort acknowledgment fails', async () => {
+    mockedSend.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const response = await POST(makeRequest(VALID_BODY));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    // Both sends were attempted in order: the relay succeeded and the
+    // acknowledgment's failure does not revise the relay's record.
+    expect(mockedSend).toHaveBeenCalledTimes(2);
+    expect(mockedSend.mock.calls[0][0].to).toBe('support@example.test');
+    expect(mockedSend.mock.calls[1][0].to).toBe('user@example.test');
   });
 });

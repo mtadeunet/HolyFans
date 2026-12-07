@@ -18,14 +18,16 @@
  * Locale-prefixed Product Page, a why-you-got-this line, and the
  * operator identity/legal footer".
  *
- * Covers `lib/email-templates.ts`: `contactRelay`, `thankYouEmail`,
- * `orderAlertEmail`, `captureAckEmail`, and `restockEmail` — subjects,
- * localized bodies, HTML escaping of visitor-supplied content, and the
- * paid/awaiting wording of the Order Alert.
+ * Covers `lib/email-templates.ts`: `contactRelay`, `contactAckEmail`,
+ * `thankYouEmail`, `orderAlertEmail`, `captureAckEmail`, and
+ * `restockEmail` — subjects, localized bodies, HTML escaping of
+ * visitor-supplied content, and the paid/awaiting wording of the Order
+ * Alert.
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
   captureAckEmail,
+  contactAckEmail,
   contactRelay,
   EMAIL_SEND_KINDS,
   EMAIL_SEND_TAGS,
@@ -126,6 +128,51 @@ describe('contactRelay — operator-facing, Primary Locale (ADR 00-014)', () => 
     expect(html).not.toContain('<script>alert');
     // The plain-text part stays verbatim — the visitor's own words.
     expect(text).toContain('<script>alert(1)</script>');
+  });
+});
+
+describe('contactAckEmail — fixed visitor acknowledgment (ADR 00-014 as amended)', () => {
+  it('renders the pt copy with the visitor name as the only interpolation', () => {
+    const { subject, text, html } = contactAckEmail('pt', {
+      visitorName: 'Maria',
+    });
+    expect(subject).toBe('Recebemos a sua mensagem');
+    expect(text).toContain('Olá Maria — obrigado por nos contactar');
+    expect(text).toContain('vamos responder para este endereço de email');
+    expect(html).toContain('Olá Maria — obrigado por nos contactar');
+  });
+
+  it('renders the en copy', () => {
+    const { subject, text } = contactAckEmail('en', {
+      visitorName: 'Maria',
+    });
+    expect(subject).toBe("We've received your message");
+    expect(text).toContain('Hi Maria — thank you for reaching out');
+    expect(text).toContain("we'll reply to this email address");
+  });
+
+  it('falls back gracefully when the optional name is blank', () => {
+    expect(contactAckEmail('pt', { visitorName: '  ' }).text).toContain(
+      'Olá cliente'
+    );
+    expect(contactAckEmail('en').text).toContain('Hi there');
+  });
+
+  it('escapes the visitor-controlled name in HTML', () => {
+    const { html, text } = contactAckEmail('en', {
+      visitorName: '<b>Maria</b>',
+    });
+    expect(html).toContain('&lt;b&gt;Maria&lt;/b&gt;');
+    expect(html).not.toContain('<b>Maria</b>');
+    // Plain text stays verbatim; only the HTML part must neutralize markup.
+    expect(text).toContain('<b>Maria</b>');
+  });
+
+  it('falls back to the Primary Locale for an unsupported Locale', () => {
+    const { subject } = contactAckEmail('fr' as Locale, {
+      visitorName: 'Maria',
+    });
+    expect(subject).toBe('Recebemos a sua mensagem');
   });
 });
 
