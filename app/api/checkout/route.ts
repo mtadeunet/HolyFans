@@ -48,13 +48,16 @@ const RATE_LIMIT = 10;
 const requestLog = new Map<string, number[]>();
 
 /**
- * Stripe Price IDs per Variant, env-configured — test-mode ids locally,
- * live ids in production. When a Variant's id is unset the handler falls
- * back to inline `price_data` built from Product Data, so prices are
+ * Stripe Price IDs per Variant size, env-configured — test-mode ids
+ * locally, live ids in production. `STRIPE_PRICE_ID_FEMALE_M` covers
+ * Variant `nsr-female-m`; `STRIPE_PRICE_ID_FEMALE_L` covers Variant
+ * `nsr-female-l`. When a Variant's id is unset the handler falls back to
+ * inline `price_data` built from Product Data, so prices are
  * server-authoritative either way (ADR 00-004).
  */
 const STRIPE_PRICE_IDS: Record<string, string | undefined> = {
-  'nsr-female-m': process.env.STRIPE_PRICE_ID_FEMALE,
+  'nsr-female-m': process.env.STRIPE_PRICE_ID_FEMALE_M,
+  'nsr-female-l': process.env.STRIPE_PRICE_ID_FEMALE_L,
 };
 
 /**
