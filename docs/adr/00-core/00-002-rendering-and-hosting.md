@@ -16,6 +16,7 @@ ADR 00-010 (Pre-order and Stock Notification)
 ADR 00-013 (Email Delivery Channel)
 ADR 00-014 (Contact Channel)
 ADR 00-015 (Transactional Notifications)
+ADR 00-016 (Search Surface)
 ADR 03-002 (Landing Page Composition)
 
 ## Context
@@ -36,9 +37,12 @@ shared like counters for the feed's Interaction Row (ADR 03-002),
 consented email capture for the purchase surface's Pre-order state
 (ADR 00-010), the Contact Form's relay to the Support Inbox
 (ADR 00-014), the PSP event receiver feeding the Order Ledger and
-the order-lifecycle emails (ADR 00-015), and the Admin Console's
+the order-lifecycle emails (ADR 00-015), the Admin Console's
 Restock Notification send and its Orders section's Order Ledger
-reads and edits (ADR 00-015).
+reads and edits (ADR 00-015), canonical host redirection consolidating
+the Search Surface's Canonical Origin (ADR 00-016), and a sitemap whose
+enabled Profile Route inventory follows runtime operator state
+(ADR 00-016).
 Hosting must be inexpensive, low-
 operations, able to serve the QR Redirect Route indefinitely, and present in
 Europe for the primary market.
@@ -47,25 +51,28 @@ Europe for the primary market.
 
 The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
 
-- **Storefront pages are Static Site Generation output served from the
-  Hosting Platform's edge network** — every page, for every Locale, is
-  built output delivered at the edge, and the framework's generated
-  metadata auxiliaries (`robots.txt`, `sitemap.xml`, the application
-  icon) are static output of the same kind; per-request rendering is
-  confined to an enumerated set. The enumerated render-per-request
-  pages are the
-  **Locale tree** — the Locale layout declares request-time rendering,
-  so every Locale-prefixed page (the landing, the Product Page and
-  Contact Page, and the Profile Routes of ADR 03-004) composes per
-  request, performing the Site Config read and, where applicable,
-  the managed-store Model Profile read and profiles-folder
-  enumeration enumerated below —
-  and, within it, the **post-checkout success page**, which
-  additionally performs the session-status read below on the Node
-  runtime. Operator edits to Site Config and Model Profile records
-  apply within seconds without a rebuild; authored content —
-  including the profiles folders that determine Model Profile
-  existence — still changes only at build time.
+- **Storefront pages use Static Site Generation by default and are served
+  from the Hosting Platform's edge network** — static output is built for
+  every Locale and delivered at the edge. Of the framework's generated
+  metadata auxiliaries, `robots.txt` and the application icon are static
+  output of the same kind, while `sitemap.xml` is an enumerated
+  render-per-request metadata auxiliary because its inventory includes
+  enabled Profile Routes (ADR 00-016); per-request rendering is otherwise
+  confined to an enumerated set. The enumerated render-per-request pages
+  are the **Locale tree** — the Locale layout declares request-time
+  rendering, so every Locale-prefixed page (the landing, the Product Page
+  and Contact Page, and the Profile Routes of ADR 03-004) composes per
+  request, performing the Site Config read and, where applicable, the
+  managed-store Model Profile read and profiles-folder enumeration
+  enumerated below — and, within it, the **post-checkout success page**,
+  which additionally performs the session-status read below on the Node
+  runtime. The enumerated **`sitemap.xml` metadata auxiliary** composes
+  per request from the public route inventory, using the same
+  managed-store Model Profile read and profiles-folder enumeration to
+  include enabled Profile Routes. Operator edits to Site Config and Model
+  Profile records apply within seconds without a rebuild; authored content
+  — including the profiles folders that determine Model Profile existence
+  — still changes only at build time.
 - **Site Config is read from Edge Config at request time** — the Hosting
   Platform's edge-replicated key-value store holds section/chrome
   visibility, the per-Variant Stock Flags (ADR 00-010), and the QR
@@ -81,13 +88,19 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   session-status read enumerated below.
 - **Request-time compute is confined to an enumerated dynamic surface** —
   a single Request-Time Middleware layer, a small set of Route
-  Handlers, and the render-per-request pages enumerated above, and
-  nothing else:
+  Handlers, and the render-per-request pages and the metadata auxiliary
+  enumerated above, and nothing else:
   - the **Request-Time Middleware**, which runs on every inbound request
-    to a non-static path and performs exactly three duties: Locale routing
-    and country-signal Locale resolution (ADR 00-005), the fail-closed password
-    gate on the Admin Console, and canonicalization of Locale-prefixed QR
-    paths to the bare QR Redirect Route (ADR 00-003);
+    to a non-static path and performs exactly four duties: canonical host
+    redirection (ADR 00-016), Locale routing and country-signal Locale
+    resolution (ADR 00-005), the fail-closed password gate on the Admin
+    Console, and canonicalization of Locale-prefixed QR paths to the bare
+    QR Redirect Route (ADR 00-003). Canonical host redirection is
+    constrained to an exact-host match against the apex sibling of the
+    configured Canonical Origin: only that exact host receives a
+    permanent 301 or 308 redirect, preserving the request path and query
+    string; preview hosts and every other non-matching or non-canonical
+    host pass through untouched by this duty;
   - the QR Redirect Route read (ADR 00-003), Edge-capable;
   - the **Admin Console surface**: a write path that persists Site
     Config through the Hosting Platform's API, plus, against the
@@ -131,6 +144,11 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
     directly in the page — not inside the checkout Route Handler — reads
     nothing else, mutates nothing, and degrades to a generic
     post-checkout state when the PSP is unreachable;
+  - the **`sitemap.xml` metadata auxiliary**, which composes the public
+    route inventory per request under ADR 00-016 — including enabled
+    Profile Routes through the same managed-store Model Profile read and
+    profiles-folder enumeration already enumerated for the Locale tree —
+    while adding no new data dependency, write path, or operator surface;
   - the **like counter Route Handler**, which serves the Interaction
     Row's shared like counts and records per-visitor like toggles for
     Post Cards (ADR 03-002) — reads and writes against the managed
@@ -203,22 +221,22 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   itself is filesystem-based — request-time
   `readdir`s of `public/images/profiles/` and of each profile's own
   folder, with the caption-sidecar `.txt` reads, performed by the
-  Locale routes and by the like Route Handler's `pp-` paths — not a
-  stored list. When the store is
+  Locale routes, the `sitemap.xml` metadata auxiliary, and the like
+  Route Handler's `pp-` paths — not a stored list. When the store is
   unconfigured or unreachable, the Interaction Row degrades to
   authored base counts with toggling disabled and a visible
   unavailable indicator — and the Admin Console surfaces the store's
   health — while the Pre-order
   capture answers a graceful unavailable state rather than failing,
   and no Model Profiles exist: the landing feed renders the authored
-  interstitials only and Profile Routes resolve not-found (ADR
-  03-004); the PSP event receiver acknowledges events without
-  persisting or sending rather than failing the PSP's retries
-  (ADR 00-015).
+  interstitials only, Profile Routes resolve not-found, and the sitemap
+  omits Profile Routes (ADR 03-004); the PSP event receiver acknowledges
+  events without persisting or sending rather than failing the PSP's
+  retries (ADR 00-015).
 - No other inbound request-time capability exists or may be added without a
   new ADR — beyond the single enumerated PSP event receiver, this
   boundary forecloses further webhook receivers, additional
-  middleware duties beyond the three enumerated, any additional dynamic
+  middleware duties beyond the four enumerated, any additional dynamic
   endpoints, and any other request-time page rendering or data reads
   beyond those enumerated above.
 - **Hosting Platform: Vercel**, the framework-native platform for Next.js:
@@ -260,10 +278,10 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   any route path and never pass the `/admin` path gate; both enforce
   the same `ADMIN_PASSWORD` credential through one shared verification
   module and fail closed. Server Action invocation is additionally
-  origin-bound to the canonical Store Domain (its www sibling, and
-  localhost in development) through the framework's Origin/Host
-  check — the allowed set derives from the configured canonical base
-  URL, never a hard-coded identifier list. Baseline security headers
+  origin-bound to the Canonical Origin (and localhost in development)
+  through the framework's Origin/Host check — the allowed set derives
+  from the configured Canonical Origin, never a hard-coded identifier
+  list. Baseline security headers
   apply site-wide — sniffing/framing/referrer/transport/permissions
   hardening plus a report-only Content Security Policy.
 
@@ -309,6 +327,10 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   render time; mitigated by a degrade-to-generic fallback, it extends the
   dynamic surface beyond the Request-Time Middleware and Route Handlers
   for the first time.
+- The `sitemap.xml` metadata auxiliary composes per request so its
+  Profile Route inventory can follow operator enablement; it uses only the
+  profile reads already enumerated, but it makes the index inventory share
+  their availability and fail-closed behavior.
 - Commercial use requires an appropriate (paid) platform tier — a recurring
   cost the prior static-host-free-tier model did not have.
 - A merge to `master` is itself the release — no promotion step stands
@@ -361,3 +383,11 @@ The Storefront runs a **hybrid model on the Vercel Hosting Platform**:
   re-verifies the same credential in-action through the shared
   verification module, and invocation is origin-bound to the canonical
   Store Domain.
+- **Canonical host redirection outside the Request-Time Middleware** —
+  Rejected, superseded by owner decision: platform routing configuration
+  would keep the apex redirect outside the application layer, but the
+  owner approved the middleware mechanism. The redirect is therefore
+  enumerated as the Request-Time Middleware's fourth duty under the
+  exact-host, permanent-status, path-and-query-preservation, and
+  non-matching-host pass-through constraints above rather than remaining
+  an unenumerated exception.

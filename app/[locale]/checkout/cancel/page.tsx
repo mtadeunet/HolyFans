@@ -1,8 +1,19 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Link } from '@/lib/navigation';
 import { getTranslations } from 'next-intl/server';
 import { isPurchaseSurfaceEnabled } from '@/lib/purchase-surface';
 import TestModeBanner from '@/components/ui/test-mode-banner';
+
+/**
+ * Implements ADR 00-016: Search Surface — PSP-return session landings are
+ * not crawlable content: the cancel page only confirms an abandoned
+ * hosted-checkout attempt, so both indexing and link-following are
+ * disabled for this terminal outcome page.
+ */
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 /**
  * Locale-prefixed post-checkout cancel page.

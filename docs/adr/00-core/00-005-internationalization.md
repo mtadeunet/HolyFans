@@ -9,6 +9,7 @@ Proposed
 ADR 00-001 (Application Framework — Next.js)
 ADR 00-002 (Rendering and Hosting Model)
 ADR 00-003 (Permanent QR Redirect Route)
+ADR 00-016 (Search Surface)
 
 ## Context
 
@@ -48,9 +49,10 @@ a **prefix-per-Locale** URL strategy and exactly two Locales:
     defaults to `pt` — the Primary Locale — for undetectable languages.
 - A visible language switcher lets visitors move between Locales; the choice
   is expressed by the URL itself (prefixes), not by hidden state.
-- Each Locale is a complete statically generated page tree; SEO parity is
-  provided through per-Locale metadata and hreflang cross-linking (with an
-  `x-default` entry pointing at the Primary Locale tree).
+- Each Locale is a complete page tree under the rendering posture of
+  ADR 00-002; SEO parity is provided through per-Locale metadata and
+  hreflang cross-linking (with an `x-default` entry pointing at the
+  Primary Locale tree).
 - The QR Redirect Route (ADR 00-003) is locale-neutral and sits outside
   the Locale tree: its destination is operator-configured, with a
   site-root fallback that forwards to the detected Locale per the rule

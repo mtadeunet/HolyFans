@@ -40,6 +40,49 @@ function unauthorizedResponse() {
 }
 
 /**
+ * Implements ADR 00-016: Search Surface — "The apex host permanently
+ * redirects to the `www` host." The Canonical Origin is configuration
+ * (`NEXT_PUBLIC_BASE_URL`), never a tracked identifier (ADR 00-007); when
+ * that configured origin is the secure `www` host, a request to its apex
+ * sibling is redirected there before any route-specific logic. Preview
+ * hosts and every other non-apex host pass through unchanged.
+ *
+ * @param request - The inbound request being proxied.
+ * @returns A permanent redirect to the Canonical Origin for apex-host
+ *   requests; otherwise `null`.
+ */
+function canonicalOriginRedirect(request: NextRequest): NextResponse | null {
+  const configuredOrigin = process.env.NEXT_PUBLIC_BASE_URL;
+  if (!configuredOrigin) return null;
+
+  try {
+    const canonicalUrl = new URL(configuredOrigin);
+    if (
+      canonicalUrl.protocol !== 'https:' ||
+      !canonicalUrl.hostname.startsWith('www.')
+    ) {
+      return null;
+    }
+
+    const apexHost =
+      canonicalUrl.hostname.slice(4) +
+      (canonicalUrl.port === '' ? '' : `:${canonicalUrl.port}`);
+    const requestHost = (
+      request.headers.get('host') ?? request.nextUrl.host
+    ).toLowerCase();
+    if (requestHost !== apexHost.toLowerCase()) return null;
+
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.protocol = canonicalUrl.protocol;
+    redirectUrl.hostname = canonicalUrl.hostname;
+    redirectUrl.port = canonicalUrl.port;
+    return NextResponse.redirect(redirectUrl, 308);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Implements ADR 00-002: Rendering and Hosting Model — "the fail-closed
  * password gate on the Admin Console" and "each must be hardened
  * (input caps, rate limiting, fail-closed auth)".
@@ -60,18 +103,44 @@ const AUTH_FAILURE_WINDOW_MS = 15 * 60_000;
 const authFailureLog = new Map<string, number[]>();
 
 /**
+ * Whether a path names a locale-neutral asset rather than a Locale page.
+ * Public asset filenames carry an extension in their final segment
+ * (`/sitemap.xml`, `/robots.txt`, `/favicon.ico`, `/images/…`), while
+ * framework assets live under `/_next` whether or not the final segment
+ * carries a dot — importantly `/_next/image` does not. The proxy matcher
+ * must include all of those paths so the apex-host duty is site-wide
+ * (ADR 00-016), but once the canonical-host question is settled they must
+ * bypass Locale routing: an asset is not a Locale page and prefixing it
+ * would break the exact public URL the crawler or browser requested.
+ *
+ * @param pathname - The normalized request pathname.
+ * @returns `true` for framework asset paths or final segments carrying a
+ *   file extension.
+ */
+function isLocaleNeutralAssetPath(pathname: string): boolean {
+  return (
+    pathname === '/_next' ||
+    pathname.startsWith('/_next/') ||
+    /\/[^/]*\.[^/]+$/.test(pathname)
+  );
+}
+
+/**
  * Request pipeline, in order:
- * 1. `/admin*` — hardened Basic-auth gate: a per-IP failed-attempt
+ * 1. Canonical Origin — the apex host permanently redirects to the secure
+ *    `www` host configured as the Canonical Origin (ADR 00-016).
+ * 2. `/admin*` — hardened Basic-auth gate: a per-IP failed-attempt
  *    throttle, then the shared `lib/admin-auth.ts` credential check
  *    (fail closed, never reaches i18n).
- * 2. `/qrcoderedirect`, `/api*` — locale-neutral early returns.
- * 3. `/[locale]/qrcoderedirect` — stripped back to the locale-neutral route.
- * 4. Geo detection — a present `x-vercel-ip-country` on a non-prefixed path
+ * 3. `/qrcoderedirect`, `/api*`, framework assets, and extension-bearing
+ *    public assets — locale-neutral early returns.
+ * 4. `/[locale]/qrcoderedirect` — stripped back to the locale-neutral route.
+ * 5. Geo detection — a present `x-vercel-ip-country` on a non-prefixed path
  *    routes lusophone countries into the `pt` tree and every other
  *    geolocated country into `en` (see inline ADR stamp); an absent header
  *    falls through.
- * 5. `intlMiddleware` — prefix routing + Accept-Language detection for
- *    everything else, defaulting to the `pt` Primary Locale.
+ * 6. `intlMiddleware` — prefix routing + Accept-Language detection for
+ *    Locale page paths, defaulting to the `pt` Primary Locale.
  *
  * The `proxy.ts` file convention is Next.js 16's renamed Request-Time
  * Middleware — same semantics, Node runtime, `middleware.ts` deprecated.
@@ -79,6 +148,9 @@ const authFailureLog = new Map<string, number[]>();
 export default async function proxy(
   request: NextRequest
 ): Promise<NextResponse> {
+  const canonicalRedirect = canonicalOriginRedirect(request);
+  if (canonicalRedirect !== null) return canonicalRedirect;
+
   const { pathname } = request.nextUrl;
   const normalizedPath =
     pathname.endsWith('/') && pathname !== '/'
@@ -120,6 +192,17 @@ export default async function proxy(
     return NextResponse.next();
   }
 
+  // Search-surface files, public imagery, and framework build/image
+  // assets are exact locale-neutral resources, not unprefixed pages.
+  // They are inside the matcher so the apex redirect above remains
+  // site-wide; on every other host they pass through before geo
+  // detection or next-intl can invent a Locale prefix. This guard is
+  // intentionally broader than the dotted-file rule because
+  // `/_next/image` has no extension in its pathname.
+  if (isLocaleNeutralAssetPath(normalizedPath)) {
+    return NextResponse.next();
+  }
+
   const localeRedirectRegex = new RegExp(
     `^/(?:${locales.join('|')})/qrcoderedirect$`
   );
@@ -158,5 +241,10 @@ export default async function proxy(
 }
 
 export const config = {
-  matcher: ['/((?!_next|.*\\..*).*)'],
+  // Implements ADR 00-016: Search Surface — the apex redirect "applies
+  // only to an exact-host match" and admits no path exception. Run the
+  // proxy on every path, including `/_next/*`; the locale-neutral asset
+  // guard above is what keeps framework assets from being mangled after
+  // the canonical-host duty has run.
+  matcher: ['/(.*)'],
 };

@@ -3,6 +3,29 @@
     "brand": "HolyFans",
     "toggle_language": "Mudar de idioma"
   },
+  "metadata": {
+    "shared": {
+      "home": "Início",
+      "og_image_alt": "T-shirt cristã branca {name} com estampado devocional da HolyFans"
+    },
+    "landing": {
+      "title": "HolyFans — T-shirts Cristãs Premium Feitas em Portugal",
+      "description": "T-shirts cristãs premium feitas em Portugal, em edição limitada. Peças devocionais discretas, acabadas à mão e enviadas para Portugal e toda a União Europeia.",
+      "heading": "T-shirts Cristãs Premium Feitas em Portugal"
+    },
+    "product": {
+      "title": "{name} — T-shirt Cristã Premium",
+      "description": "{name} é uma t-shirt cristã premium feita em Portugal, em edição limitada — um presente católico discreto, significativo e acabado à mão."
+    },
+    "contact": {
+      "title": "Contacto",
+      "description": "Contacte a HolyFans para questões sobre encomendas, tamanhos, envio ou a t-shirt {name}. Respondemos a todas as mensagens com cuidado."
+    },
+    "profile": {
+      "title": "{name}",
+      "description": "Publicações editoriais de {name} para a HolyFans — roupa cristã premium feita em Portugal, apresentada num feed devocional, discreto e cuidado."
+    }
+  },
   "navigation": {
     "shop": "Loja",
     "contact": "Contacto",
@@ -12,7 +35,7 @@
     "toggle_menu": "Alternar menu"
   },
   "product": {
-    "name": "Nossa Senhora da Rosa",
+    "image_alt": "T-shirt cristã branca {name} com estampado devocional",
     "choose_fit": "Escolha o Seu Corte",
     "choose_size": "Escolha o Seu Tamanho",
     "quantity": "Quantidade",
@@ -192,11 +215,12 @@
       "share_aria": "Partilhar esta publicação",
       "share_copied": "Ligação copiada",
       "product_aria": "Ver produto",
-      "like_unavailable": "Gostos indisponíveis"
+      "like_unavailable": "Gostos indisponíveis",
+      "media_alt_fallback": "{name} a usar a t-shirt cristã branca {productName}"
     },
     "posts": {
       "post-closing": {
-        "caption": "Edição limitada — oferta de lançamento de 90 € em vez de 120 €. Não perca a oportunidade de ter esta peça exclusiva."
+        "caption": "Edição limitada — oferta de lançamento de {price}{hasCompareAtPrice, select, true{ em vez de {compareAtPrice}} other{}}. Não perca a oportunidade de ter esta peça exclusiva."
       },
       "post-faq": {
         "caption": "Dúvidas sobre tamanhos, envio ou cuidados? Encontre respostas rápidas abaixo."

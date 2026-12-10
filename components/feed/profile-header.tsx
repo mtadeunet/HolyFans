@@ -13,10 +13,10 @@ interface ProfileHeaderProps {
 
 /**
  * Implements ADR 03-004: Model Profiles — the header of the `/u/<slug>`
- * profile route: a large avatar, the slug-derived display name, the
- * decorative `@<slug>` handle, and the profile's post count. Styled as
- * feed chrome — the same surface, border, and text tokens the Post
- * Card header uses.
+ * profile route: a large avatar, the slug-derived display name as the
+ * page's single `h1` (ADR 00-016), the decorative `@<slug>` handle, and
+ * the profile's post count. Styled as feed chrome — the same surface,
+ * border, and text tokens the Post Card header uses.
  *
  * A server component: the `feed.profile` messages run through
  * next-intl's server-side hooks exactly like the Post Card's caption
@@ -45,9 +45,9 @@ export default function ProfileHeader({ profile }: ProfileHeaderProps) {
         />
       )}
       <div className="min-w-0">
-        <p className="truncate text-lg font-semibold text-text-primary">
+        <h1 className="truncate text-lg font-semibold text-text-primary">
           {name}
-        </p>
+        </h1>
         <p className="truncate text-sm text-text-secondary">@{profile.id}</p>
         <p className="mt-1 text-sm text-text-secondary">
           {t('posts_count', { count: profile.posts.length })}

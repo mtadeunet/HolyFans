@@ -1,26 +1,376 @@
+import { stat } from 'fs/promises';
 import type { MetadataRoute } from 'next';
-import { SITE_CONFIG } from '@/lib/constants';
-import { locales } from '@/lib/i18n';
+import path from 'path';
+import { locales, type Locale } from '@/lib/i18n';
+import { getManagedStore } from '@/lib/managed-store';
+import type { ModelProfile } from '@/lib/profiles';
+import {
+  readProfilesWithOverlayPresence,
+  type ProfileWithOverlayPresence,
+} from '@/lib/profiles-server';
+import { isPurchaseSurfaceEnabled } from '@/lib/purchase-surface';
+import { hreflangAlternates, localizedRouteUrl } from '@/lib/seo';
 
 /**
- * Locale-scoped public routes that exist under `app/[locale]/` — the
- * landing root, the Contact Page, and the purchase surface. The
- * post-checkout return pages (`/checkout/success`, `/checkout/cancel`)
- * are session landings, not crawlable content, and stay out.
+ * Implements ADR 00-002: Rendering and Hosting Model — `sitemap.xml` is
+ * an enumerated render-per-request metadata auxiliary because its Profile
+ * Route inventory follows runtime operator enablement (ADR 00-016).
  */
-const PUBLIC_ROUTES = ['', '/contact', '/checkout'] as const;
+export const dynamic = 'force-dynamic';
 
 /**
- * `sitemap.xml` — one entry per public route per Locale (ADR 00-005).
- * URLs are absolute on the canonical origin (`SITE_CONFIG.url`, from
- * `NEXT_PUBLIC_BASE_URL` — never a hard-coded identifier, ADR 00-007).
+ * One enabled Model Profile with the filesystem-derived source time that
+ * applies only when no untimestamped operator overlay document exists.
+ * `undefined` means omission, never fabrication (ADR 00-016).
+ */
+type ProfileSitemapState = ProfileWithOverlayPresence & {
+  /** Maximum deploy-time filesystem mtime, or `undefined` to omit it. */
+  filesystemLastModified: Date | undefined;
+};
+
+/**
+ * Stat one file or directory and return its modification time. Every
+ * unreadable required source maps to `null`; callers turn that into field
+ * omission because ADR 00-016 permits a truthful value or no value, never
+ * an invented one.
+ *
+ * @param filePath - Absolute filesystem path to inspect.
+ * @returns The source's mtime, or `null` when it cannot be read.
+ */
+async function mtimeOf(filePath: string): Promise<Date | null> {
+  try {
+    return (await stat(filePath)).mtime;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a filesystem error means an optional caption sidecar is absent
+ * rather than unreadable. `ENOENT` and `ENOTDIR` both mean the path does
+ * not exist as a file; permission and I/O failures do not.
+ *
+ * @param error - The unknown rejection raised by `stat`.
+ * @returns `true` only for missing-path errors.
+ */
+function isMissingFileError(error: unknown): boolean {
+  if (!(error instanceof Error) || !('code' in error)) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+/**
+ * Stat an optional caption sidecar. Absence is a valid captionless-post
+ * state (`undefined`); an existing-but-unreadable source is not (`null`),
+ * because ADR 00-016 requires omission when an authoritative source
+ * cannot supply a truthful source time.
+ *
+ * @param filePath - Absolute filesystem path of the optional sidecar.
+ * @returns The mtime, `undefined` when absent, or `null` when unreadable.
+ */
+async function optionalMtimeOf(
+  filePath: string
+): Promise<Date | null | undefined> {
+  try {
+    return (await stat(filePath)).mtime;
+  } catch (error) {
+    return isMissingFileError(error) ? undefined : null;
+  }
+}
+
+/**
+ * The maximum of a non-empty set of source times.
+ *
+ * @param times - Truthful mtimes already read from authoritative sources.
+ * @returns The newest time, or `undefined` for an empty set.
+ */
+function newestTime(times: readonly Date[]): Date | undefined {
+  if (times.length === 0) return undefined;
+  return new Date(Math.max(...times.map((time) => time.getTime())));
+}
+
+/**
+ * Implements ADR 00-016: Search Surface — "deploy-time sources use the
+ * filesystem modification time (`mtime`) of the relevant authoritative
+ * source files read at request time, taking the maximum when several
+ * files contribute". Every path here is required: one unreadable source
+ * makes the whole derivation undefined so the entry omits `lastModified`.
+ *
+ * @param filePaths - Absolute paths of required authoritative sources.
+ * @returns The maximum mtime, or `undefined` when any source is missing
+ *   or unreadable.
+ */
+async function newestRequiredTime(
+  filePaths: readonly string[]
+): Promise<Date | undefined> {
+  const times = await Promise.all([...new Set(filePaths)].map(mtimeOf));
+  if (times.some((time) => time === null)) return undefined;
+  return newestTime(times as Date[]);
+}
+
+/**
+ * Resolve a profile media URL (`/images/profiles/<slug>/<file>`) to the
+ * authoritative file under `public/`. The inputs are server-derived media
+ * paths, but the prefix and segment validation keep the derivation inside
+ * the profile folder contract instead of treating them as arbitrary URLs.
+ *
+ * @param profileId - Slug-safe profile folder name.
+ * @param assetPath - Public media path generated by the profile reader.
+ * @returns The absolute file path, or `null` when the input is outside
+ *   the profile's folder.
+ */
+function profileAssetFile(profileId: string, assetPath: string): string | null {
+  const prefix = `/images/profiles/${profileId}/`;
+  if (!assetPath.startsWith(prefix)) return null;
+  const relativePath = assetPath.slice(1);
+  if (relativePath.split('/').includes('..')) return null;
+  return path.join(process.cwd(), 'public', relativePath);
+}
+
+/**
+ * Caption sidecar public path for one post media path: the ADR 03-004
+ * convention is `<basename>.txt` beside `<basename>.<image-extension>`.
+ *
+ * @param mediaPath - Public path of the post's image file.
+ * @returns The public path of its caption sidecar.
+ */
+function captionSidecarPath(mediaPath: string): string {
+  return mediaPath.replace(/\.[^./]+$/, '.txt');
+}
+
+/**
+ * Implements ADR 00-016: Search Surface — a filesystem-backed Profile
+ * Route derives `lastModified` from "the profile folder itself plus its
+ * authoritative post/avatar image files and caption sidecars". Post image
+ * files and the folder are required; caption sidecars are optional
+ * editorial sources, so existing sidecars contribute while absent ones do
+ * not make a captionless post unreadable. Any required unreadable source
+ * yields `undefined` (omission), never a fallback timestamp.
+ *
+ * @param profile - The effective profile whose filesystem baseline is
+ *   being dated.
+ * @returns The newest truthful filesystem mtime, or `undefined` when the
+ *   entry must omit `lastModified`.
+ */
+async function profileFilesystemLastModified(
+  profile: ModelProfile
+): Promise<Date | undefined> {
+  const requiredFiles = [
+    path.join(process.cwd(), 'public', 'images', 'profiles', profile.id),
+  ];
+  const mediaAssets = [
+    ...profile.posts.map((post) => post.media),
+    ...(profile.avatar === '' ? [] : [profile.avatar]),
+  ];
+  for (const asset of mediaAssets) {
+    const file = profileAssetFile(profile.id, asset);
+    if (file === null) return undefined;
+    requiredFiles.push(file);
+  }
+
+  const requiredTimes = await Promise.all(
+    [...new Set(requiredFiles)].map(mtimeOf)
+  );
+  if (requiredTimes.some((time) => time === null)) return undefined;
+
+  const captionFiles = profile.posts
+    .map((post) => profileAssetFile(profile.id, captionSidecarPath(post.media)))
+    .filter((file): file is string => file !== null);
+  const captionResults = await Promise.all(
+    [...new Set(captionFiles)].map(optionalMtimeOf)
+  );
+  if (captionResults.some((time) => time === null)) return undefined;
+  const captionTimes = captionResults.filter(
+    (time): time is Date => time instanceof Date
+  );
+
+  return newestTime([...(requiredTimes as Date[]), ...captionTimes]);
+}
+
+/**
+ * Read the enabled Profile Route inventory together with the exact
+ * overlay-presence facts needed by the sitemap. This uses the same
+ * request-time profile data reads as the public routes (ADR 00-002 /
+ * ADR 03-004); an unconfigured or failed store yields no profile entries,
+ * matching the routes' fail-closed posture.
+ *
+ * @returns Enabled profiles and their sitemap dating state, or an empty
+ *   list when profiles are unavailable.
+ */
+async function enabledProfileStates(): Promise<ProfileSitemapState[]> {
+  const store = getManagedStore();
+  if (store === null) return [];
+
+  try {
+    const profiles = await readProfilesWithOverlayPresence(store, {
+      readCaptions: false,
+    });
+    return Promise.all(
+      profiles
+        .filter((entry) => entry.profile.enabled)
+        .map(async (entry) => ({
+          ...entry,
+          filesystemLastModified: entry.hasStoredOverlay
+            ? undefined
+            : await profileFilesystemLastModified(entry.profile),
+        }))
+    );
+  } catch (error) {
+    console.error('[sitemap] profile read failed:', error);
+    return [];
+  }
+}
+
+/**
+ * Whether an enabled profile contributes visible posts to the landing
+ * feed. Enabled-but-empty profiles still have Profile Routes, but only a
+ * visible post can change the landing's indexable feed content.
+ *
+ * @param state - The profile state being evaluated.
+ * @returns `true` when at least one post is visible in the feed.
+ */
+function contributesToLandingFeed(state: ProfileSitemapState): boolean {
+  return state.profile.posts.some((post) => post.visible);
+}
+
+/**
+ * Implements ADR 00-016: Search Surface — `lastModified` is "the latest
+ * modification time across the authoritative sources of that entry's
+ * significant indexable editorial content and search copy", including
+ * "the Product Data source file ... for product-owned values".
+ *
+ * Catalog-source derivation for one Locale. Every catalog-backed entry
+ * includes `lib/constants.ts`: landing, contact, Product Page, and
+ * Profile Route metadata or alt-copy templates all interpolate
+ * authoritative Product Data values, so treating any of them as
+ * catalog-only would understate the truthful maximum.
+ *
+ * @param locale - The entry Locale whose own catalog must be read.
+ * @returns The maximum required source mtime, or `undefined` to omit it.
+ */
+async function catalogLastModified(locale: Locale): Promise<Date | undefined> {
+  return newestRequiredTime([
+    path.join(process.cwd(), 'messages', `${locale}.json`),
+    path.join(process.cwd(), 'lib', 'constants.ts'),
+  ]);
+}
+
+/**
+ * Implements ADR 00-016: Search Surface — "a stored profile document
+ * without such a timestamp forces omission for that Profile Route and
+ * for any Landing Page entry whose feed it contributes to". If any
+ * feed-contributing profile has a stored overlay, the landing omits the
+ * field in both Locales. Otherwise the landing derives from the entry
+ * Locale's catalog, Product Data, and the filesystem sources of every
+ * profile whose visible posts actually contribute to that feed.
+ *
+ * @param locale - The Locale of the landing entry.
+ * @param states - Enabled profile inventory and overlay-presence facts.
+ * @returns A truthful maximum mtime, or `undefined` for omission.
+ */
+async function landingLastModified(
+  locale: Locale,
+  states: readonly ProfileSitemapState[]
+): Promise<Date | undefined> {
+  const feedStates = states.filter(contributesToLandingFeed);
+  if (feedStates.some((state) => state.hasStoredOverlay)) return undefined;
+
+  const catalogTime = await catalogLastModified(locale);
+  if (catalogTime === undefined) return undefined;
+  const times = [catalogTime];
+  for (const state of feedStates) {
+    if (state.filesystemLastModified === undefined) return undefined;
+    times.push(state.filesystemLastModified);
+  }
+  return newestTime(times);
+}
+
+/**
+ * Derive one Profile Route entry's per-Locale timestamp. A stored overlay
+ * document carries no truthful modification timestamp, so its presence
+ * forces omission regardless of how small the stored delta is. Without
+ * one, the entry combines the Locale's catalog copy, Product Data, and
+ * the profile's filesystem sources; neither timestamp may be copied from
+ * another Locale or profile (ADR 00-016).
+ *
+ * @param locale - The Locale of the Profile Route entry.
+ * @param state - The profile inventory entry being dated.
+ * @returns A truthful maximum mtime, or `undefined` for omission.
+ */
+async function profileLastModified(
+  locale: Locale,
+  state: ProfileSitemapState
+): Promise<Date | undefined> {
+  if (state.hasStoredOverlay) return undefined;
+  const catalogTime = await catalogLastModified(locale);
+  if (catalogTime === undefined || state.filesystemLastModified === undefined) {
+    return undefined;
+  }
+  return newestTime([catalogTime, state.filesystemLastModified]);
+}
+
+/**
+ * Build one sitemap entry with reciprocal language alternates and an
+ * optional truthful timestamp. `changeFrequency` and `priority` are
+ * deliberately absent: they are speculative crawler hints rather than
+ * authoritative Search Surface data.
+ *
+ * @param locale - Locale of the entry URL.
+ * @param route - Locale-stripped public route.
+ * @param lastModified - Truthful source time, or `undefined` to omit it.
+ * @returns The sitemap entry.
+ */
+function sitemapEntry(
+  locale: Locale,
+  route: string,
+  lastModified: Date | undefined
+): MetadataRoute.Sitemap[number] {
+  return {
+    url: localizedRouteUrl(locale, route),
+    ...(lastModified === undefined ? {} : { lastModified }),
+    alternates: {
+      languages: hreflangAlternates(route),
+    },
+  };
+}
+
+/**
+ * Implements ADR 00-016: Search Surface — the sitemap covers "the
+ * indexable public route inventory in both Locales" and each entry
+ * "either emits a truthful `lastModified` or omits the field". The
+ * purchase surface is included only while its fail-closed gate is open
+ * because a gated-off route 404s; session landings, QR, and Admin routes
+ * remain outside the inventory.
  *
  * @returns The sitemap entries served at `/sitemap.xml`.
  */
-export default function sitemap(): MetadataRoute.Sitemap {
-  return locales.flatMap((locale) =>
-    PUBLIC_ROUTES.map((route) => ({
-      url: `${SITE_CONFIG.url}/${locale}${route}`,
-    }))
-  );
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const states = await enabledProfileStates();
+  const purchaseSurfaceEnabled = isPurchaseSurfaceEnabled();
+  const entries: MetadataRoute.Sitemap = [];
+
+  for (const locale of locales) {
+    entries.push(
+      sitemapEntry(locale, '', await landingLastModified(locale, states))
+    );
+    if (purchaseSurfaceEnabled) {
+      entries.push(
+        sitemapEntry(locale, '/checkout', await catalogLastModified(locale))
+      );
+    }
+    entries.push(
+      sitemapEntry(locale, '/contact', await catalogLastModified(locale))
+    );
+    for (const state of states) {
+      entries.push(
+        sitemapEntry(
+          locale,
+          `/u/${state.profile.id}`,
+          await profileLastModified(locale, state)
+        )
+      );
+    }
+  }
+
+  return entries;
 }

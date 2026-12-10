@@ -12,6 +12,7 @@ ADR 00-005 (Internationalization)
 ADR 00-009 (WhatsApp Deep-Link Channels — withdrawn)
 ADR 00-010 (Pre-order and Stock Notification)
 ADR 00-014 (Contact Channel)
+ADR 00-016 (Search Surface)
 ADR 03-002 (Landing Page Composition)
 ADR 03-004 (Model Profiles)
 
@@ -40,6 +41,13 @@ cancel pages (PSP-return endpoints that must keep working), the
 Purchase-Surface Gate of ADR 00-004 (which gates the surface whatever
 its path), and identifier hygiene (the route carries a brand-owned
 product identifier, never a third-party identifier).
+
+The owner has since deferred implementation of the product-namespaced
+route migration. The deferral does not withdraw the target page model:
+it records that the one-product Storefront enters launch with the
+Simplified Purchase Surface still hosted on its existing checkout-named
+path, and it requires the rest of the corpus to treat that host as the
+transitional Product Page until the migration lands.
 
 ## Decision
 
@@ -83,16 +91,32 @@ Product Data.
   enumerated request-time rendering of ADR 00-002; they add no Route
   Handler and no request-time read beyond the enumerated Site Config
   read, so the enumerated dynamic surface is unchanged.
+- **Transitional route binding.** Implementation of the
+  product-namespaced route migration is deferred by owner decision.
+  Until that migration ships, the existing Locale-prefixed
+  checkout-named purchase-surface route (`/<Locale>/checkout`) remains
+  the host of the Simplified Purchase Surface and, while the catalog
+  holds exactly one product, occupies the Product Page role for every
+  Search Surface purpose — canonical links, language alternates,
+  structured-data URLs, sitemap entries, and social-card URLs. This is
+  a transitional binding of the page role, not a second route
+  convention and not approval of the checkout-named path as the final
+  canonical product URL. The Purchase-Surface Gate follows whichever
+  route currently hosts the surface. When the migration is
+  implemented, the Product Page role and every Search Surface binding
+  move to `/<Locale>/product/<slug>` in the same change, and the
+  checkout-named purchase path becomes the compatibility redirect
+  below.
 - **Former purchase-path reconciliation.** The post-checkout success
   and cancel pages keep their existing paths as PSP-return endpoints
-  (ADR 00-004). The bare former surface path redirects to the single
-  product's Product Page through build-configured static redirect
-  rules — one per Locale-prefixed path, each preserving the visitor's
-  Locale (`/<Locale>/checkout` → `/<Locale>/product/<slug>`) —
-  platform routing configuration, not a Route Handler, so the
-  enumerated dynamic surface is unchanged. The redirect exists while
-  the catalog holds exactly one product and its target is
-  unambiguous; it is retired when a second product ships.
+  (ADR 00-004). When the migration is implemented, the bare former
+  surface path redirects to the single product's Product Page through
+  build-configured static redirect rules — one per Locale-prefixed
+  path, each preserving the visitor's Locale (`/<Locale>/checkout` →
+  `/<Locale>/product/<slug>`) — platform routing configuration, not a
+  Route Handler, so the enumerated dynamic surface is unchanged. The
+  redirect exists while the catalog holds exactly one product and its
+  target is unambiguous; it is retired when a second product ships.
 - **Link retargeting.** Every in-shell affordance that resolves
   purchase intent — Media Slot links, the Nav Rail purchase
   entry, Suggestions Rail Variant suggestions — resolves to
@@ -158,8 +182,9 @@ Product Data.
 
 ## Alternatives Considered
 
-- **Keep the surface at its former fixed path** — Rejected: a single
-  fixed purchase path cannot express a product page per product;
+- **Keep the surface at its former fixed path** — Rejected as the
+  target model: a single fixed purchase path cannot express a product
+  page per product;
   per-product URLs need product identity in the path, and keeping the
   checkout-named path conflates the pre-payment presentation with the
   post-checkout namespace.
@@ -185,3 +210,10 @@ Product Data.
   Rejected: the catalog is static content; per-product SSG is the
   established model and the enumerated dynamic surface of ADR 00-002
   must not grow for presentation routing.
+- **Implement the product-route migration before launch** — Deferred,
+  not rejected, by owner decision: the target `/<Locale>/product/<slug>`
+  convention remains mandatory when the migration lands, but launch
+  proceeds first with the existing checkout-named purchase surface.
+  The transitional route binding above keeps the one-product page model
+  and the Search Surface internally consistent without redesigning the
+  route model or creating a second Product Page convention.

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Link } from '@/lib/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -17,6 +18,16 @@ import TestModeBanner from '@/components/ui/test-mode-banner';
  * purchase-surface gate per request.
  */
 export const dynamic = 'force-dynamic';
+
+/**
+ * Implements ADR 00-016: Search Surface — PSP-return session landings are
+ * not crawlable content: they depend on a Checkout Session handoff and
+ * carry no indexable storefront copy, so both indexing and link-following
+ * are disabled for this terminal outcome page.
+ */
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 /** The three post-checkout presentation states. */
 type SuccessState = 'paid' | 'pending' | 'generic';

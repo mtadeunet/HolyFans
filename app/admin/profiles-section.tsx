@@ -90,9 +90,10 @@ interface PostCardPreviewProps {
  */
 function PostCardPreview({ profile, post, avatarSrc }: PostCardPreviewProps) {
   const name = profileDisplayName(profile);
-  // The media alt mirrors the ProfilePostCard fallback chain — the
-  // authored per-Locale alt, then the derived display name — with pt
-  // preferred as the operator's primary authoring Locale.
+  // The admin preview is outside the localized storefront tree, so it
+  // cannot reuse ProfilePostCard's catalog-backed final fallback. It
+  // previews the authored per-Locale alt first and otherwise uses the
+  // derived display name as a neutral operator-facing placeholder.
   const mediaAlt = post.alt?.pt || post.alt?.en || name;
   const captionTagClass =
     'mr-1.5 inline-block rounded border border-border bg-background px-1 align-middle text-xs font-semibold uppercase text-text-secondary';

@@ -1,7 +1,19 @@
 import { Product, ProductVariant } from '@/types/product';
 
+/**
+ * Implements ADR 00-004: Commerce and Checkout — the singleton in-repo
+ * Product Data catalog carries the product's canonical slug as well as
+ * its names, descriptions, EUR prices, Variants, imagery references,
+ * and Availability Flags.
+ *
+ * The slug below is the lowercase ASCII hyphenated form of the
+ * brand-owned product display name. No existing route, QR target, or
+ * marketing asset establishes a shorter public slug, so the natural
+ * product-name derivation is the stable locale-neutral identity.
+ */
 export const PRODUCT: Product = {
   id: 'holyfans-nsr-001',
+  slug: 'nossa-senhora-da-rosa',
   name: 'Nossa Senhora da Rosa',
   description:
     'Premium t-shirt with Our Lady of the Rose design, featuring high-quality printing with embroidered and metal details.',
@@ -236,7 +248,7 @@ export function purchasableRepresentative(
  * Implements ADR 00-007: Quality Tooling and CI - "tracked files carry no
  * real-world identifiers".
  *
- * The public base URL is canonical-only (ADR 00-009): the explicit
+ * The public base URL is the Canonical Origin of ADR 00-016: the explicit
  * `NEXT_PUBLIC_BASE_URL` set in the Hosting Platform's environment
  * configuration (or an untracked local env file) is the canonical
  * production origin; otherwise the localhost dev origin — a

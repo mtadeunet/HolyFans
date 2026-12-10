@@ -170,10 +170,12 @@ user-facing documentation.
   Simplified Purchase Surface inside the Feed Shell — Variant
   selection, quantity, the final displayed EUR price (VAT-inclusive
   framing is display-only per ADR 00-004, not a PSP tax concept),
-  the purchase action or the Pre-order state;
-  served at a Locale-prefixed, product-namespaced path whose final
-  segment is the product's canonical slug from Product Data (ADR
-  00-011, ADR 03-002).
+  the purchase action or the Pre-order state. Its target canonical path
+  is a Locale-prefixed, product-namespaced path whose final segment is
+  the product's canonical slug from Product Data; while ADR 00-011's
+  route migration remains deferred, the existing Locale-prefixed
+  checkout-named purchase-surface route occupies the Product Page role
+  for the one-product catalog (ADR 00-011, ADR 03-002, ADR 00-016).
 - **Feed Shell** — the three-column composition of the browse-and-
   purchase flow: Nav Rail, Feed Surface, and Suggestions Rail; it
   replaces the stacked marketing sections and the classic header/footer
@@ -221,7 +223,9 @@ user-facing documentation.
 ## Technical Terms
 
 - **Static Site Generation (SSG)** — producing storefront pages as static
-  output at build time; no per-request rendering for storefront content.
+  output at build time. The hybrid hosting model uses SSG as the default
+  page posture, with render-per-request pages and metadata auxiliaries only
+  where ADR 00-002 enumerates them.
 - **Hosting Platform** — the deployment platform for the Storefront (Vercel):
   serves statically generated pages, runs Route Handlers, hosts Edge Config,
   and provides preview deployments driven by the repository's Git integration.
@@ -234,29 +238,31 @@ user-facing documentation.
   Pre-order state, the contact endpoint relaying the Contact Form to
   the Support Inbox, and the PSP Event Receiver (the managed Redis
   store backing the like, stock-notification, send-dedupe, and
-  Order Ledger keyspaces) — and the dynamic post-checkout
-  success page, which performs a read-only retrieval of the Checkout
-  Session's payment status at render time (ADR 00-002, ADR 00-014,
-  ADR 00-015). The Admin
-  Console page likewise reads the like store's aggregate state and
-  the Order Ledger's `orders` index and documents at request time —
-  page-render reads, not Route Handlers — and edits operator fields
-  through the Admin Console write path. The checkout,
+  Order Ledger keyspaces) — the render-per-request Locale tree, and the
+  `sitemap.xml` metadata auxiliary (ADR 00-002, ADR 00-016). Within the
+  Locale tree, the post-checkout success page performs a read-only
+  retrieval of the Checkout Session's payment status at render time
+  (ADR 00-014, ADR 00-015). The Admin Console page likewise reads the
+  like store's aggregate state and the Order Ledger's `orders` index and
+  documents at request time — page-render reads, not Route Handlers — and
+  edits operator fields through the Admin Console write path. The checkout,
   Admin Console write, like counter, stock-notification, contact, and
-  PSP event receiver paths run
-  on the Node runtime; the QR Redirect Route is Edge-capable.
+  PSP event receiver paths run on the Node runtime; the QR Redirect Route
+  is Edge-capable.
 - **Request-Time Middleware** — the single middleware layer that runs on every
-  inbound request to a non-static path and performs exactly three duties:
-  Locale routing and country-signal Locale resolution (the Hosting
-  Platform's per-request country signal decides — Portuguese-Speaking
-  Markets route to `pt`, all other countries to `en` — with
-  browser-language detection as the fallback for requests carrying no
-  country signal), the fail-closed password gate
-  on the Admin Console, and canonicalization of Locale-prefixed QR paths to
-  the bare QR Redirect Route. Enumerated as part of the dynamic surface in
-  ADR 00-002. The current framework version renamed the hook file for this
-  layer (`middleware` → `proxy`) without changing its semantics; the
-  canonical term is unchanged.
+  inbound request to a non-static path and performs exactly four duties:
+  canonical host redirection (an exact-host apex match permanently redirects
+  to the Canonical Origin with path and query preserved; non-matching hosts
+  pass through untouched by that duty), Locale routing and country-signal
+  Locale resolution (the Hosting Platform's per-request country signal
+  decides — Portuguese-Speaking Markets route to `pt`, all other countries
+  to `en` — with browser-language detection as the fallback for requests
+  carrying no country signal), the fail-closed password gate on the Admin
+  Console, and canonicalization of Locale-prefixed QR paths to the bare QR
+  Redirect Route. Enumerated as part of the dynamic surface in ADR 00-002.
+  The current framework version renamed the hook file for this layer
+  (`middleware` → `proxy`) without changing its semantics; the canonical
+  term is unchanged.
 - **Edge Config** — the Hosting Platform's low-latency, edge-replicated
   key-value store, read at request time. It holds Site Config.
 - **Island** — a small, independently interactive client-side component
@@ -311,8 +317,18 @@ user-facing documentation.
   selection pipeline: enabled → schedule → surface → visitor → Cart
   conditions → Purchase-Surface Gate → highest priority →
   fallback campaign (ADR 03-003).
-- **Store Domain** — the store's canonical domain, referred to in tracked
-  documents only as `<store-domain>` (identifier hygiene rule).
+- **Search Surface** — the Storefront's machine-readable search and social
+  presentation: localized page metadata, canonical and language-alternate
+  links, structured data, indexation controls, the sitemap inventory, and
+  page heading identity (ADR 00-016).
+- **Canonical Origin** — the configured secure `www` host form of the
+  Store Domain used by every public canonical link, hreflang alternate,
+  sitemap URL, structured-data URL, and social-card URL; the apex host
+  permanently redirects to it. The concrete value is environment
+  configuration and is never written into tracked files (ADR 00-016).
+- **Store Domain** — the store's public domain, referred to in tracked
+  documents only as `<store-domain>` (identifier hygiene rule). Its
+  canonical public host form is the Canonical Origin.
 
 ## Tooling Terms
 

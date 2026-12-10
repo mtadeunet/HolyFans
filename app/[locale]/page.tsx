@@ -1,10 +1,56 @@
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import FeedPosts from '@/components/feed/feed-posts';
 import FeedShell from '@/components/feed/feed-shell';
+import JsonLd from '@/components/seo/json-ld';
+import { locales } from '@/lib/i18n';
+import { PRODUCT, SITE_CONFIG } from '@/lib/constants';
 import { getManagedStore } from '@/lib/managed-store';
 import type { ModelProfile } from '@/lib/profiles';
 import { readProfiles } from '@/lib/profiles-server';
 import { isPurchaseSurfaceEnabled } from '@/lib/purchase-surface';
+import {
+  absoluteAssetUrl,
+  localizedPageMetadata,
+  resolveLocale,
+} from '@/lib/seo';
 import { getSiteConfig } from '@/lib/site-config-server';
+
+interface LandingPageMetadataProps {
+  /** Next.js 16 dynamic params — a Promise resolved at request time. */
+  params: Promise<{ locale: string }>;
+}
+
+/**
+ * Implements ADR 00-005: Internationalization — "SEO parity is provided
+ * through per-Locale metadata and hreflang cross-linking (with an
+ * `x-default` entry pointing at the Primary Locale tree)."
+ *
+ * Landing metadata uses an absolute title because the catalog string is
+ * already the complete brand-plus-primary-keyword title; nested pages use
+ * the root page-title-plus-brand template instead. Shared social alt copy
+ * follows ADR 00-016's catalog-template rule by interpolating the
+ * authoritative `PRODUCT.name` rather than hard-coding it.
+ *
+ * @param params - Dynamic route params carrying the Locale prefix.
+ * @returns Localized canonical, hreflang, OpenGraph, and Twitter metadata.
+ */
+export async function generateMetadata({
+  params,
+}: LandingPageMetadataProps): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale = resolveLocale(rawLocale);
+  const t = await getTranslations({ locale, namespace: 'metadata' });
+
+  return localizedPageMetadata({
+    locale,
+    route: '',
+    title: t('landing.title'),
+    description: t('landing.description'),
+    imageAlt: t('shared.og_image_alt', { name: PRODUCT.name }),
+    absoluteTitle: true,
+  });
+}
 
 /**
  * Implements ADR 03-002: Landing Page Composition — Three-Column Feed
@@ -23,6 +69,7 @@ import { getSiteConfig } from '@/lib/site-config-server';
 export default async function HomePage() {
   const { sections, chrome, stock } = await getSiteConfig();
   const purchaseSurfaceEnabled = isPurchaseSurfaceEnabled();
+  const tMetadata = await getTranslations('metadata');
 
   // Implements ADR 03-004: Model Profiles — the profile set is the
   // filesystem (`public/images/profiles/<slug>/` folders — the post
@@ -44,17 +91,43 @@ export default async function HomePage() {
     }
   }
 
+  const organizationAndWebsiteJsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        name: SITE_CONFIG.name,
+        url: absoluteAssetUrl('/'),
+        logo: absoluteAssetUrl('/logo/logo-mark.png'),
+      },
+      {
+        '@type': 'WebSite',
+        name: SITE_CONFIG.name,
+        url: absoluteAssetUrl('/'),
+        inLanguage: [...locales],
+      },
+    ],
+  };
+
   return (
-    <FeedShell
-      chrome={chrome}
-      purchaseSurfaceEnabled={purchaseSurfaceEnabled}
-      stockFlags={stock}
-    >
-      <FeedPosts
-        sections={sections}
+    <>
+      <JsonLd data={organizationAndWebsiteJsonLd} />
+      <FeedShell
+        chrome={chrome}
         purchaseSurfaceEnabled={purchaseSurfaceEnabled}
-        profiles={profiles}
-      />
-    </FeedShell>
+        stockFlags={stock}
+      >
+        {/* The feed composition has no stable editorial hero unit — its
+            first card is shuffled profile content — so the landing's single
+            h1 uses the design system's existing `sr-only` utility rather
+            than forcing a visually inconsistent heading into a Post Card. */}
+        <h1 className="sr-only">{tMetadata('landing.heading')}</h1>
+        <FeedPosts
+          sections={sections}
+          purchaseSurfaceEnabled={purchaseSurfaceEnabled}
+          profiles={profiles}
+        />
+      </FeedShell>
+    </>
   );
 }

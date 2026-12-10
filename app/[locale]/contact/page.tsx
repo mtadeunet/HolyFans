@@ -1,8 +1,47 @@
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import FeedShell from '@/components/feed/feed-shell';
+import JsonLd from '@/components/seo/json-ld';
 import ContactForm from '@/components/sections/contact-form';
+import { PRODUCT } from '@/lib/constants';
 import { isPurchaseSurfaceEnabled } from '@/lib/purchase-surface';
+import {
+  breadcrumbJsonLd,
+  localizedPageMetadata,
+  resolveLocale,
+} from '@/lib/seo';
 import { getSiteConfig } from '@/lib/site-config-server';
+
+interface ContactPageProps {
+  /** Next.js 16 dynamic params — a Promise resolved at request time. */
+  params: Promise<{ locale: string }>;
+}
+
+/**
+ * Implements ADR 00-005: Internationalization and ADR 00-016: Search
+ * Surface — per-Locale metadata plus canonical and hreflang cross-links
+ * for the Contact Page. Product mentions in the catalog templates
+ * interpolate authoritative `PRODUCT.name` at generation time, as ADR
+ * 00-016 requires.
+ *
+ * @param params - Dynamic route params carrying the Locale prefix.
+ * @returns Localized canonical, hreflang, OpenGraph, and Twitter metadata.
+ */
+export async function generateMetadata({
+  params,
+}: ContactPageProps): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale = resolveLocale(rawLocale);
+  const t = await getTranslations({ locale, namespace: 'metadata' });
+
+  return localizedPageMetadata({
+    locale,
+    route: '/contact',
+    title: t('contact.title'),
+    description: t('contact.description', { name: PRODUCT.name }),
+    imageAlt: t('shared.og_image_alt', { name: PRODUCT.name }),
+  });
+}
 
 /**
  * Implements ADR 00-002: Rendering and Hosting Model - "Site Config is
@@ -31,32 +70,48 @@ export const dynamic = 'force-dynamic';
  *
  * @returns The shell-wrapped contact panel.
  */
-export default async function ContactPage() {
-  const { chrome, stock } = await getSiteConfig();
+export default async function ContactPage({ params }: ContactPageProps) {
+  const [{ locale: rawLocale }, { chrome, stock }] = await Promise.all([
+    params,
+    getSiteConfig(),
+  ]);
+  const locale = resolveLocale(rawLocale);
   const purchaseSurfaceEnabled = isPurchaseSurfaceEnabled();
-  const t = await getTranslations('contact');
+  const [t, tMetadata] = await Promise.all([
+    getTranslations({ locale, namespace: 'contact' }),
+    getTranslations({ locale, namespace: 'metadata' }),
+  ]);
+  const breadcrumbs = breadcrumbJsonLd({
+    locale,
+    route: '/contact',
+    homeLabel: tMetadata('shared.home'),
+    currentLabel: t('heading'),
+  });
 
   return (
-    <FeedShell
-      chrome={chrome}
-      purchaseSurfaceEnabled={purchaseSurfaceEnabled}
-      returnToFeed
-      stockFlags={stock}
-    >
-      {/* Feed Surface occupant (ADR 00-014 / ADR 03-002): the contact
-          panel — one centered card holding the heading, the intro,
-          and the Contact Form Island. */}
-      <section className="bg-background px-4 py-16 md:py-24">
-        <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl md:p-8">
-          <div className="mb-8 text-center">
-            <h1 className="mb-4 font-serif text-3xl text-text-primary md:text-4xl">
-              {t('heading')}
-            </h1>
-            <p className="text-text-secondary">{t('intro')}</p>
+    <>
+      <JsonLd data={breadcrumbs} />
+      <FeedShell
+        chrome={chrome}
+        purchaseSurfaceEnabled={purchaseSurfaceEnabled}
+        returnToFeed
+        stockFlags={stock}
+      >
+        {/* Feed Surface occupant (ADR 00-014 / ADR 03-002): the contact
+            panel — one centered card holding the heading, the intro,
+            and the Contact Form Island. */}
+        <section className="bg-background px-4 py-16 md:py-24">
+          <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl md:p-8">
+            <div className="mb-8 text-center">
+              <h1 className="mb-4 font-serif text-3xl text-text-primary md:text-4xl">
+                {t('heading')}
+              </h1>
+              <p className="text-text-secondary">{t('intro')}</p>
+            </div>
+            <ContactForm />
           </div>
-          <ContactForm />
-        </div>
-      </section>
-    </FeedShell>
+        </section>
+      </FeedShell>
+    </>
   );
 }

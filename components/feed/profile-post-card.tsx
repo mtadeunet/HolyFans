@@ -1,4 +1,5 @@
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { PRODUCT } from '@/lib/constants';
 import type { FeedMedia, FeedPost } from '@/lib/feed-posts';
 import type { Locale } from '@/lib/i18n';
 import {
@@ -32,8 +33,8 @@ interface ProfilePostCardProps {
  * links to the profile instead of showing the brand header),
  * `captionOverride` carries the Locale-resolved caption (skipping the
  * `feed.posts` message lookup), and the Media Slot gets the post's
- * literal alt text — `post.alt[locale]` when authored, the profile's
- * display name otherwise.
+ * literal alt text — `post.alt[locale]` when authored, otherwise a
+ * localized descriptive fallback naming the model and the product.
  *
  * Shared by the `/u/<slug>` profile route and the landing Feed
  * Surface's profile-post mixing so both render profile posts
@@ -45,14 +46,21 @@ export default function ProfilePostCard({
   purchaseSurfaceEnabled,
 }: ProfilePostCardProps) {
   const locale = useLocale() as Locale;
+  const tFeed = useTranslations('feed');
   // Implements ADR 03-004: per-Locale copy falls back to the sibling
   // Locale when the request Locale's field is empty — an operator who
   // authors pt-only copy still renders it on the en site rather than a
   // blank caption/alt (empty strings, not just absent fields,
   // fall through — `||` over `??` deliberately). The display name is
-  // derived from the slug — not stored, never localized.
+  // derived from the slug — not stored, never localized — and the
+  // ultimate alt fallback is catalog chrome copy because it is a
+  // deterministic system fallback, not operator-authored post copy.
   const other: Locale = locale === 'pt' ? 'en' : 'pt';
   const name = profileDisplayName(profile);
+  const altFallback = tFeed('post.media_alt_fallback', {
+    name,
+    productName: PRODUCT.name,
+  });
 
   // The profile post adapted onto the Post Card's post shape: `id`,
   // `likes`, and `media` carry over directly — a profile post IS its
@@ -70,7 +78,7 @@ export default function ProfilePostCard({
     media: {
       src: post.media,
       altKey: post.id,
-      alt: post.alt?.[locale] || post.alt?.[other] || name,
+      alt: post.alt?.[locale] || post.alt?.[other] || altFallback,
     } satisfies FeedMedia,
     likes: post.likes,
   };

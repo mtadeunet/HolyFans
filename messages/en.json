@@ -3,6 +3,29 @@
     "brand": "HolyFans",
     "toggle_language": "Toggle language"
   },
+  "metadata": {
+    "shared": {
+      "home": "Home",
+      "og_image_alt": "White {name} t-shirt with Christian devotional artwork from HolyFans"
+    },
+    "landing": {
+      "title": "HolyFans — Premium Christian T-Shirts Made in Portugal",
+      "description": "Premium Christian t-shirts made in Portugal in limited edition. Understated devotional pieces, carefully finished and shipped across Portugal and the EU.",
+      "heading": "Premium Christian T-Shirts Made in Portugal"
+    },
+    "product": {
+      "title": "{name} — Premium Christian T-Shirt",
+      "description": "{name} is a premium Christian t-shirt made in Portugal in a limited edition — an understated, meaningful Catholic gift, carefully finished."
+    },
+    "contact": {
+      "title": "Contact",
+      "description": "Contact HolyFans about orders, sizing, shipping, or the {name} t-shirt. We answer every message carefully and personally."
+    },
+    "profile": {
+      "title": "{name}",
+      "description": "Editorial posts by {name} for HolyFans — premium Christian clothing made in Portugal, presented in an understated devotional feed."
+    }
+  },
   "navigation": {
     "shop": "Shop",
     "contact": "Contact",
@@ -12,7 +35,7 @@
     "toggle_menu": "Toggle menu"
   },
   "product": {
-    "name": "Nossa Senhora da Rosa",
+    "image_alt": "White {name} t-shirt with Christian devotional artwork",
     "choose_fit": "Choose Your Fit",
     "choose_size": "Choose Your Size",
     "quantity": "Quantity",
@@ -192,11 +215,12 @@
       "share_aria": "Share this post",
       "share_copied": "Link copied",
       "product_aria": "View product",
-      "like_unavailable": "Likes unavailable"
+      "like_unavailable": "Likes unavailable",
+      "media_alt_fallback": "{name} wearing the white {productName} t-shirt with Christian artwork"
     },
     "posts": {
       "post-closing": {
-        "caption": "Limited edition — launch offer €90 instead of €120. Don't miss the opportunity to own this exclusive piece."
+        "caption": "Limited edition — launch offer {price}{hasCompareAtPrice, select, true{ instead of {compareAtPrice}} other{}}. Don't miss the opportunity to own this exclusive piece."
       },
       "post-faq": {
         "caption": "Questions about sizing, shipping, or care? Find quick answers below."

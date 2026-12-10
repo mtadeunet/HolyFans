@@ -69,14 +69,24 @@ const nextConfig = {
    * functions only carry traced files and `public/` assets ship to
    * the CDN instead, so every route that enumerates
    * `public/images/profiles/` needs the folders traced in. Every
-   * consumer — the Admin Console's pickers included — only reads the
-   * profiles root, so all four entries share the narrow glob: a few
-   * committed image masters, so the trace cost is bounded.
+   * consumer — the Admin Console's pickers and the request-time
+   * `sitemap.xml` metadata auxiliary included — reads the profiles root
+   * through the narrow glob: a few committed image masters, so the trace
+   * cost is bounded. `sitemap.xml` additionally traces the per-Locale
+   * message catalogs and Product Data source file because ADR 00-016
+   * derives truthful `lastModified` values from those files at request
+   * time; serverless bundles do not otherwise carry unimported source
+   * files for direct `fs.stat` reads.
    */
   outputFileTracingIncludes: {
     '/admin': ['./public/images/profiles/**/*'],
     '/[locale]': ['./public/images/profiles/**/*'],
     '/[locale]/u/[slug]': ['./public/images/profiles/**/*'],
+    '/sitemap.xml': [
+      './public/images/profiles/**/*',
+      './messages/*.json',
+      './lib/constants.ts',
+    ],
     '/api/likes': ['./public/images/profiles/**/*'],
   },
   /**

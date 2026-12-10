@@ -13,6 +13,7 @@ ADR 00-009 (WhatsApp Deep-Link Channels — withdrawn)
 ADR 00-010 (Pre-order and Stock Notification)
 ADR 00-011 (Page Model and Product Routes)
 ADR 00-015 (Transactional Notifications)
+ADR 00-016 (Search Surface)
 
 ## Context
 
@@ -70,13 +71,12 @@ PSP Hosted Checkout**:
   - resolves the origin of every URL the Session hands the PSP — the
     shopper's post-payment return destinations and the Storefront asset
     references embedded in line items — server-side and deployment-aware:
-    the configured canonical base URL, else the Hosting Platform's
+    the configured Canonical Origin, else the Hosting Platform's
     per-deployment origin, so a checkout started on a preview deployment
     returns the shopper to that same deployment. The resolution never
     trusts request-supplied headers and never enters client bundles,
-    which emit only the canonical URL on the Store Domain — deliberately
-    deployment-unaware so every client-visible and shared link stays
-    canonical;
+    which emit only the Canonical Origin — deliberately deployment-unaware
+    so every client-visible and shared link stays canonical;
   - creates Sessions idempotently — retries never produce duplicate
     Checkout Sessions; the idempotency key is body-aware (the shopper's
     attempt identifier fingerprinted with the normalized Cart,
@@ -155,7 +155,7 @@ PSP Hosted Checkout**:
 - Preview deployments run the complete checkout flow end-to-end: Session
   URLs resolve to the deployment's own origin server-side, so
   hosted-payment returns and Session-embedded assets work per preview —
-  while the canonical URL stays the only client-emittable origin.
+  while the Canonical Origin stays the only client-emittable origin.
 - No tax logic, rate tables, or tax-service registration exists in the
   codebase or the PSP configuration — the charged amount is exactly the
   displayed price, and tax compliance never gates checkout availability.
@@ -182,7 +182,7 @@ PSP Hosted Checkout**:
   outbound payment work; it must be hardened (input caps, rate limiting,
   graceful failure) and its runtime requirement (Node) fixes part of the
   dynamic surface.
-- Origin resolution is two-track: the canonical base URL is deliberately
+- Origin resolution is two-track: the Canonical Origin is deliberately
   deployment-unaware, so any request-time consumer needing the real
   deployment origin must resolve it server-side itself and keep it out
   of client bundles and shared surfaces.

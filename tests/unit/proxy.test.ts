@@ -11,9 +11,21 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import proxy from '@/proxy';
+import proxy, { config as proxyConfig } from '@/proxy';
 
 const BASE_URL = 'https://example.com';
+
+// The Canonical Origin is request-time configuration. Force it absent by
+// default so geo, admin, API, and asset cases cannot depend on the shell
+// environment in which the suite happens to run; Canonical Origin cases
+// opt into concrete values themselves.
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_BASE_URL', undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 /**
  * Builds a `NextRequest` for `path` against a synthetic host.
@@ -40,6 +52,214 @@ function redirectTarget(response: Response): string | null {
     ? null
     : new URL(location).pathname + new URL(location).search;
 }
+
+/**
+ * Implements ADR 00-016: Search Surface — the apex host permanently
+ * redirects to the configured secure `www` Canonical Origin before any
+ * Locale, admin, API, or QR-route logic runs.
+ */
+describe('proxy Canonical Origin redirect', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('keeps the matcher truly site-wide so framework assets also enter the canonical-host duty', () => {
+    expect(proxyConfig.matcher).toEqual(['/(.*)']);
+
+    // Regex-level assertion of the exported pattern: pages, dotted public
+    // assets, and extensionless `_next` endpoints are all inside the
+    // canonical-host duty. Their locale-neutral pass-through is the proxy
+    // function's responsibility, not the matcher's.
+    const matcherPattern = new RegExp(`^${proxyConfig.matcher[0]}$`);
+    expect(matcherPattern.test('/')).toBe(true);
+    expect(matcherPattern.test('/sitemap.xml')).toBe(true);
+    expect(matcherPattern.test('/robots.txt')).toBe(true);
+    expect(matcherPattern.test('/images/foo.jpg')).toBe(true);
+    expect(matcherPattern.test('/pt/checkout')).toBe(true);
+    expect(matcherPattern.test('/_next/static/chunk.js')).toBe(true);
+    expect(matcherPattern.test('/_next/image')).toBe(true);
+  });
+
+  it('redirects the apex host to the configured www host with path and query intact', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+    const response = await proxy(
+      new NextRequest('https://example.com/faq?utm_source=test')
+    );
+
+    expect(response.status).toBe(308);
+    expect(response.headers.get('location')).toBe(
+      'https://www.example.com/faq?utm_source=test'
+    );
+  });
+
+  it.each(['/sitemap.xml', '/robots.txt', '/favicon.ico', '/images/foo.jpg'])(
+    'redirects apex asset %s with its exact dotted path intact',
+    async (path) => {
+      vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+      const response = await proxy(
+        new NextRequest(`https://example.com${path}?v=1`)
+      );
+
+      expect(response.status).toBe(308);
+      expect(response.headers.get('location')).toBe(
+        `https://www.example.com${path}?v=1`
+      );
+    }
+  );
+
+  it.each(['/sitemap.xml', '/robots.txt', '/favicon.ico', '/images/foo.jpg'])(
+    'does not locale-redirect canonical-host asset %s',
+    async (path) => {
+      vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+      const response = await proxy(
+        new NextRequest(`https://www.example.com${path}`, {
+          headers: { 'x-vercel-ip-country': 'PT' },
+        })
+      );
+
+      expect(redirectTarget(response)).toBeNull();
+    }
+  );
+
+  it('redirects apex framework assets to www with path and query intact', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+    const response = await proxy(
+      new NextRequest('https://example.com/_next/static/chunk.js?v=1')
+    );
+
+    expect(response.status).toBe(308);
+    expect(response.headers.get('location')).toBe(
+      'https://www.example.com/_next/static/chunk.js?v=1'
+    );
+  });
+
+  it('passes canonical-host framework build assets through untouched', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+    const response = await proxy(
+      new NextRequest('https://www.example.com/_next/static/chunk.js', {
+        headers: { 'x-vercel-ip-country': 'PT' },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('location')).toBeNull();
+    expect(redirectTarget(response)).toBeNull();
+  });
+
+  it('passes extensionless canonical-host image-optimizer paths through untouched', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+    const response = await proxy(
+      new NextRequest(
+        'https://www.example.com/_next/image?url=%2Fimages%2Ffoo.jpg&w=640&q=75',
+        { headers: { 'x-vercel-ip-country': 'PT' } }
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('location')).toBeNull();
+    expect(redirectTarget(response)).toBeNull();
+  });
+
+  it('redirects apex image-optimizer requests to www with the query intact', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+    const response = await proxy(
+      new NextRequest(
+        'https://example.com/_next/image?url=%2Fimages%2Ffoo.jpg&w=640&q=75'
+      )
+    );
+
+    expect(response.status).toBe(308);
+    expect(response.headers.get('location')).toBe(
+      'https://www.example.com/_next/image?url=%2Fimages%2Ffoo.jpg&w=640&q=75'
+    );
+  });
+
+  it('redirects apex admin and API requests before their route-specific handling', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+
+    const adminResponse = await proxy(
+      new NextRequest('https://example.com/admin')
+    );
+    const apiResponse = await proxy(
+      new NextRequest('https://example.com/api/checkout')
+    );
+
+    expect(adminResponse.status).toBe(308);
+    expect(adminResponse.headers.get('location')).toBe(
+      'https://www.example.com/admin'
+    );
+    expect(apiResponse.status).toBe(308);
+    expect(apiResponse.headers.get('location')).toBe(
+      'https://www.example.com/api/checkout'
+    );
+  });
+
+  it('leaves the configured www host itself on the Locale pipeline with no redirect', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://www.example.com');
+    const response = await proxy(new NextRequest('https://www.example.com/en'));
+
+    // The exact resulting behavior is next-intl's non-redirect rewrite for
+    // an already-prefixed Locale page: no `Location`, no 3xx status.
+    expect(response.status).toBe(200);
+    expect(response.headers.get('location')).toBeNull();
+    expect(redirectTarget(response)).toBeNull();
+  });
+
+  it('does not invent a www redirect when the configured origin is not a secure www host', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'http://example.com');
+    const response = await proxy(
+      new NextRequest('https://example.com/', {
+        headers: { 'x-vercel-ip-country': 'PT' },
+      })
+    );
+
+    expect(redirectTarget(response)).toBe('/pt');
+  });
+
+  it('has no apex redirect duty when the canonical origin is secure but not a www host', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://example.com');
+    const response = await proxy(
+      new NextRequest('https://example.com/faq', {
+        headers: { 'x-vercel-ip-country': 'PT' },
+      })
+    );
+
+    // The request continues down the ordinary Locale pipeline instead of
+    // fabricating an apex→www duty the configured origin does not imply.
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://example.com/pt/faq');
+  });
+
+  it('fails open to the Locale pipeline when NEXT_PUBLIC_BASE_URL is missing', async () => {
+    const response = await proxy(
+      new NextRequest('https://example.com/faq', {
+        headers: { 'x-vercel-ip-country': 'PT' },
+      })
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://example.com/pt/faq');
+  });
+
+  it.each(['', 'not-a-url', 'http://', 'https://'])(
+    'fails open without crashing or apex-redirecting malformed NEXT_PUBLIC_BASE_URL %j',
+    async (configuredOrigin) => {
+      vi.stubEnv('NEXT_PUBLIC_BASE_URL', configuredOrigin);
+      const response = await proxy(
+        new NextRequest('https://example.com/faq?x=1', {
+          headers: { 'x-vercel-ip-country': 'PT' },
+        })
+      );
+
+      // A malformed value disables only the canonical-host duty. The exact
+      // observable behavior is the normal geo redirect on the original host.
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe(
+        'https://example.com/pt/faq?x=1'
+      );
+    }
+  );
+});
 
 describe('proxy geo detection (x-vercel-ip-country)', () => {
   it.each(['PT', 'BR', 'MZ'])(

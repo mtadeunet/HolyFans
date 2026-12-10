@@ -1,11 +1,24 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import FeedShell from '@/components/feed/feed-shell';
 import ProfileHeader from '@/components/feed/profile-header';
 import ProfilePostCard from '@/components/feed/profile-post-card';
+import JsonLd from '@/components/seo/json-ld';
+import { PRODUCT } from '@/lib/constants';
 import { getManagedStore } from '@/lib/managed-store';
-import type { ModelProfile } from '@/lib/profiles';
+import {
+  deslugifyProfileName,
+  profileDisplayName,
+  type ModelProfile,
+} from '@/lib/profiles';
 import { readProfile } from '@/lib/profiles-server';
 import { isPurchaseSurfaceEnabled } from '@/lib/purchase-surface';
+import {
+  breadcrumbJsonLd,
+  localizedPageMetadata,
+  resolveLocale,
+} from '@/lib/seo';
 import { getSiteConfig } from '@/lib/site-config-server';
 
 /**
@@ -21,6 +34,39 @@ export const dynamic = 'force-dynamic';
 interface ProfilePageProps {
   /** Next 16 dynamic params — a Promise resolved at request time. */
   params: Promise<{ locale: string; slug: string }>;
+}
+
+/**
+ * Implements ADR 00-005: Internationalization and ADR 00-016: Search
+ * Surface — per-Locale metadata plus canonical and hreflang cross-links,
+ * applied to the Profile Route family.
+ *
+ * The display name is derived from the slug exactly like the rendered
+ * profile header (ADR 03-004): no stored name exists, so metadata cannot
+ * drift from the route identity. Shared social alt copy interpolates
+ * authoritative `PRODUCT.name` per ADR 00-016's catalog-template rule.
+ * Invalid or disabled slugs still resolve
+ * to the page's not-found boundary; their metadata is never publicly
+ * meaningful because no profile document renders.
+ *
+ * @param params - Dynamic route params carrying Locale and profile slug.
+ * @returns Localized canonical, hreflang, OpenGraph, and Twitter metadata.
+ */
+export async function generateMetadata({
+  params,
+}: ProfilePageProps): Promise<Metadata> {
+  const { locale: rawLocale, slug } = await params;
+  const locale = resolveLocale(rawLocale);
+  const name = deslugifyProfileName(slug);
+  const t = await getTranslations({ locale, namespace: 'metadata' });
+
+  return localizedPageMetadata({
+    locale,
+    route: `/u/${slug}`,
+    title: t('profile.title', { name }),
+    description: t('profile.description', { name }),
+    imageAlt: t('shared.og_image_alt', { name: PRODUCT.name }),
+  });
 }
 
 /**
@@ -41,7 +87,8 @@ interface ProfilePageProps {
  * (`visible: false`) render nowhere.
  */
 export default async function ProfilePage({ params }: ProfilePageProps) {
-  const { slug } = await params;
+  const { locale: rawLocale, slug } = await params;
+  const locale = resolveLocale(rawLocale);
   const { chrome, stock } = await getSiteConfig();
 
   // Implements ADR 03-004: the profile exists iff its
@@ -72,23 +119,34 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
     ...profile,
     posts: profile.posts.filter((post) => post.visible),
   };
+  const displayName = profileDisplayName(visibleProfile);
+  const tMetadata = await getTranslations({ locale, namespace: 'metadata' });
+  const breadcrumbs = breadcrumbJsonLd({
+    locale,
+    route: `/u/${slug}`,
+    homeLabel: tMetadata('shared.home'),
+    currentLabel: displayName,
+  });
 
   return (
-    <FeedShell
-      chrome={chrome}
-      purchaseSurfaceEnabled={purchaseSurfaceEnabled}
-      stockFlags={stock}
-      returnToFeed
-    >
-      <ProfileHeader profile={visibleProfile} />
-      {visibleProfile.posts.map((post) => (
-        <ProfilePostCard
-          key={post.id}
-          profile={visibleProfile}
-          post={post}
-          purchaseSurfaceEnabled={purchaseSurfaceEnabled}
-        />
-      ))}
-    </FeedShell>
+    <>
+      <JsonLd data={breadcrumbs} />
+      <FeedShell
+        chrome={chrome}
+        purchaseSurfaceEnabled={purchaseSurfaceEnabled}
+        stockFlags={stock}
+        returnToFeed
+      >
+        <ProfileHeader profile={visibleProfile} />
+        {visibleProfile.posts.map((post) => (
+          <ProfilePostCard
+            key={post.id}
+            profile={visibleProfile}
+            post={post}
+            purchaseSurfaceEnabled={purchaseSurfaceEnabled}
+          />
+        ))}
+      </FeedShell>
+    </>
   );
 }

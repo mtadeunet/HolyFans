@@ -467,38 +467,66 @@ async function materializeProfile(
   };
 }
 
+/** Optional read tuning shared by the profile-list reads. */
+export interface ReadProfilesOptions {
+  /**
+   * Resolve `''` avatars to the folder's profile image (default
+   * `true`); consumers that never render avatars pass `false` and skip
+   * the per-folder image readdir.
+   */
+  resolveAvatars?: boolean;
+  /**
+   * A pre-fetched slug list (e.g. the Admin Console's single
+   * enumeration shared with its avatar picker), skipping the internal
+   * `listProfileFolders` enumeration.
+   */
+  folders?: string[];
+  /**
+   * Read each post's caption sidecar (default `true`); consumers that
+   * never render captions pass `false` and receive empty captions.
+   */
+  readCaptions?: boolean;
+}
+
 /**
- * Read every Model Profile in alphabetical folder order: the sorted
- * folder list is the enumeration, with one `GET profile:<slug>` per
- * folder in a single pipeline, each document normalized to its sparse
- * overlay and merged onto the folder's derived post baseline. A
- * folder without a document yields the publish-by-default record
- * (enabled, all posts visible at baseline); a corrupt document drops
- * its profile — never taking the whole list down. The avatar fallback
- * resolves against the folder afterwards.
+ * One effective Model Profile plus the storage fact ADR 00-016's
+ * truthful-sitemap rule needs: whether a `profile:<slug>` operator
+ * document exists at all. The document's content is already reflected in
+ * `profile`; this boolean only records its untimestamped presence.
+ */
+export interface ProfileWithOverlayPresence {
+  /** The effective filesystem-plus-overlay profile. */
+  profile: ModelProfile;
+  /** `true` when the managed store holds any document for the profile. */
+  hasStoredOverlay: boolean;
+}
+
+/**
+ * Implements ADR 00-016: Search Surface — "the current Model Profile
+ * overlay documents carry none [no truthful persisted modification
+ * time]". Reads every Model Profile and reports whether each normalized
+ * profile was backed by a stored operator document, so the sitemap can
+ * omit `lastModified` exactly where that untimestamped state contributes
+ * indexable content. Missing documents publish filesystem defaults as
+ * before; corrupt documents drop their profile and therefore contribute
+ * no public content.
+ *
+ * The read itself is the same single pipelined `GET profile:<slug>`
+ * enumeration `readProfiles` has always used: no new data source and no
+ * write path. The avatar fallback resolves against the folder after the
+ * overlay merge.
  *
  * @param store - The configured Redis client.
- * @param opts - Optional read tuning: `resolveAvatars` (default `true`)
- *   resolves `''` avatars to the folder's profile image — consumers that
- *   never render avatars (e.g. the like counter) pass `false` and skip
- *   the per-folder image readdir; `folders` supplies a pre-fetched
- *   slug list (e.g. the Admin Console's single enumeration shared with
- *   its avatar picker), skipping the internal `listProfileFolders`;
- *   `readCaptions` (default `true`) reads each post's caption sidecar
- *   — consumers that never render captions pass `false` and skip the
- *   per-post `readFile`, receiving empty captions.
- * @returns The effective profiles, in alphabetical folder order.
+ * @param opts - Optional filesystem read tuning.
+ * @returns The effective profiles with overlay-presence facts, in
+ *   alphabetical folder order.
  * @throws Propagates store read failures; callers degrade per their
  *   fail-closed posture.
  */
-export async function readProfiles(
+export async function readProfilesWithOverlayPresence(
   store: Redis,
-  opts?: {
-    resolveAvatars?: boolean;
-    folders?: string[];
-    readCaptions?: boolean;
-  }
-): Promise<ModelProfile[]> {
+  opts?: ReadProfilesOptions
+): Promise<ProfileWithOverlayPresence[]> {
   const slugs = opts?.folders ?? (await listProfileFolders());
   if (slugs.length === 0) return [];
 
@@ -511,9 +539,16 @@ export async function readProfiles(
   // Collect the per-folder documents first, then normalize the whole
   // list in a single pass — the profile-id uniqueness invariant must
   // span every document. A corrupt stored doc drops its profile; a
-  // missing doc publishes defaults.
+  // missing doc publishes defaults. Presence is keyed before that
+  // normalization so the surviving overlay can be paired with the exact
+  // storage fact the Search Surface needs.
+  const overlayPresence = new Map<string, boolean>();
   const raw: Record<string, unknown>[] = [];
   for (const [index, slug] of slugs.entries()) {
+    overlayPresence.set(
+      slug,
+      docs[index] !== null && docs[index] !== undefined
+    );
     const doc = rawProfileDocument(slug, docs[index]);
     if (doc !== null) raw.push(doc);
   }
@@ -523,13 +558,46 @@ export async function readProfiles(
   // one filesystem read saved per post.
   const captions = opts?.readCaptions !== false;
   const profiles = await Promise.all(
-    overlays.map((overlay) => materializeProfile(overlay, captions))
+    overlays.map(async (overlay) => ({
+      profile: await materializeProfile(overlay, captions),
+      hasStoredOverlay: overlayPresence.get(overlay.id) === true,
+    }))
   );
   // resolveAvatars === false: the caller never renders avatars, so the
   // stored value ('' or an explicit path) passes through unresolved —
   // one image-folder readdir saved per profile.
   if (opts?.resolveAvatars === false) return profiles;
-  return Promise.all(profiles.map(applyAvatarFallback));
+  return Promise.all(
+    profiles.map(async (entry) => ({
+      ...entry,
+      profile: await applyAvatarFallback(entry.profile),
+    }))
+  );
+}
+
+/**
+ * Read every Model Profile in alphabetical folder order: the sorted
+ * folder list is the enumeration, with one `GET profile:<slug>` per
+ * folder in a single pipeline, each document normalized to its sparse
+ * overlay and merged onto the folder's derived post baseline. A
+ * folder without a document yields the publish-by-default record
+ * (enabled, all posts visible at baseline); a corrupt document drops
+ * its profile — never taking the whole list down. The avatar fallback
+ * resolves against the folder afterwards.
+ *
+ * @param store - The configured Redis client.
+ * @param opts - Optional read tuning; see `ReadProfilesOptions`.
+ * @returns The effective profiles, in alphabetical folder order.
+ * @throws Propagates store read failures; callers degrade per their
+ *   fail-closed posture.
+ */
+export async function readProfiles(
+  store: Redis,
+  opts?: ReadProfilesOptions
+): Promise<ModelProfile[]> {
+  return (await readProfilesWithOverlayPresence(store, opts)).map(
+    (entry) => entry.profile
+  );
 }
 
 /**

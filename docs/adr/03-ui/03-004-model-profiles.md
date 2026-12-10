@@ -14,6 +14,7 @@ ADR 00-007 (Quality Tooling and CI)
 ADR 00-008 (Analytics and Consent)
 ADR 00-011 (Page Model and Product Routes)
 ADR 00-012 (Platform Posture)
+ADR 00-016 (Search Surface)
 ADR 03-001 (Design System and Visual Identity)
 ADR 03-002 (Landing Page Composition)
 ADR 03-003 (Promotion Bar)
@@ -66,16 +67,17 @@ dynamic surface: no new Route Handler is added — profile enumeration
 is a `readdir` of the profiles folder and post enumeration a
 `readdir` of each profile's own folder, performed at request time by
 the landing feed and the Profile Routes inside the already-enumerated
-render-per-request Locale tree, the managed store's dedicated profiles
-keyspace holds one `profile:<slug>` operator document per existing
-folder (no slug-list key) carrying only sparse overlays over the
-filesystem-derived post set, and the existing like counter Route
-Handler's accepted post-id domain is extended to cover profile posts
-rather than gaining an endpoint. An unconfigured or failing store
-means no profiles exist at runtime — the fail-closed posture of ADR
-00-002 made explicit, with no silent fallback content: the landing
-feed renders the authored interstitials only and Profile Routes
-resolve not-found. ADR
+render-per-request Locale tree and by the `sitemap.xml` metadata
+auxiliary of the Search Surface (ADR 00-016), the managed store's
+dedicated profiles keyspace holds one `profile:<slug>` operator
+document per existing folder (no slug-list key) carrying only sparse
+overlays over the filesystem-derived post set, and the existing like
+counter Route Handler's accepted post-id domain is extended to cover
+profile posts rather than gaining an endpoint. An unconfigured or
+failing store means no profiles exist at runtime — the fail-closed
+posture of ADR 00-002 made explicit, with no silent fallback content:
+the landing feed renders the authored interstitials only, Profile
+Routes resolve not-found, and the sitemap omits Profile Routes. ADR
 00-006 fixes
 the media posture: no upload pipeline exists and none is added —
 profile folders, avatars, and post media are in-repo `public/` assets
@@ -298,11 +300,10 @@ rules the profile system obeys.
   new Route Handler — profile enumeration is a request-time
   `readdir` of the profiles folder and post enumeration a `readdir`
   of each profile's own folder inside the already-enumerated
-  render-per-request Locale tree, the managed store holds only the
-  `profile:<slug>` operator documents read at request time by the
-  landing feed
-  and the Profile Routes and written per profile by the `saveProfile`
-  action,
+  render-per-request Locale tree and the `sitemap.xml` metadata
+  auxiliary, the managed store holds only the `profile:<slug>` operator
+  documents read at request time by the landing feed, the Profile Routes,
+  and the sitemap, and written per profile by the `saveProfile` action,
   and the like counter's `pp-` domain resolves base counts from the
   same store. No upload
   pipeline is added — the avatar is picked from in-repo `public/`
@@ -334,10 +335,10 @@ rules the profile system obeys.
   remain deploy operations.
 - The feature adds zero Route Handlers and zero new endpoints —
   profile enumeration rides the already-enumerated render-per-request
-  Locale tree, the `profile:<slug>` documents occupy a new keyspace
-  of the enumerated managed
-  store, and the like counter's post-id domain extension stays inside
-  the enumerated endpoint.
+  Locale tree and `sitemap.xml` metadata auxiliary, the
+  `profile:<slug>` documents occupy a new keyspace of the enumerated
+  managed store, and the like counter's post-id domain extension stays
+  inside the enumerated endpoint.
 - The overlay's per-post `visible` flag keeps fine-grained runtime
   control: a single post can be hidden without deleting its file —
   unchecked excludes it from the feed, the Profile Route, and the

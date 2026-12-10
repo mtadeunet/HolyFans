@@ -70,8 +70,8 @@ export default function SuggestionsRail({
     variant: purchasableRepresentative(PRODUCT.variants[fit], stockFlags),
     label:
       FITS.length > 1
-        ? `${tProduct('name')} — ${tProduct(`fit.${fit}`)}`
-        : tProduct('name'),
+        ? `${PRODUCT.name} — ${tProduct(`fit.${fit}`)}`
+        : PRODUCT.name,
   }));
 
   return (

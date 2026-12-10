@@ -1,5 +1,18 @@
 export interface Product {
   id: string;
+  /**
+   * Implements ADR 00-004: Commerce and Checkout — Product Data carries
+   * "the item's canonical slug — the brand-owned, locale-neutral
+   * identifier segmenting its Product Page route" — and ADR 00-011:
+   * Page Model and Product Routes, where "the slug is the product's
+   * canonical identifier carried in Product Data".
+   *
+   * Stable, lowercase, human-readable, locale-neutral route identity.
+   * The slug is deliberately separate from the internal `id`: ids may
+   * stay implementation-specific, while this value is the durable public
+   * product identity used by product-route and structured-data bindings.
+   */
+  slug: string;
   name: string;
   description: string;
   price: number;

@@ -374,17 +374,10 @@ export default function BuyNow({
   return (
     <section
       data-testid="purchase-surface"
-      className="bg-background py-16 md:py-24 lg:py-32"
+      className="bg-background pb-16 md:pb-24 lg:pb-32"
     >
       <div className="container">
         <div className="mx-auto max-w-lg">
-          <div className="mb-8 text-center">
-            <h1 className="mb-4 font-serif text-3xl text-text-primary md:text-4xl">
-              {t('title')}
-            </h1>
-            <p className="text-text-secondary">{t('subtitle')}</p>
-          </div>
-
           <form
             onSubmit={purchasable ? handleSubmit : handleNotifySubmit}
             className="space-y-6 rounded-2xl border border-border bg-surface p-6 shadow-xl"
@@ -399,7 +392,7 @@ export default function BuyNow({
               {variant.images[0] ? (
                 <Image
                   src={variant.images[0]}
-                  alt={`${PRODUCT.name} — ${variant.name}`}
+                  alt={tProduct('image_alt', { name: PRODUCT.name })}
                   fill
                   sizes="(max-width: 768px) 100vw, 512px"
                   className="object-cover"
@@ -422,7 +415,7 @@ export default function BuyNow({
 
             <div className="flex items-baseline justify-between">
               <h2 className="text-lg font-semibold text-text-primary">
-                {tProduct('name')}
+                {PRODUCT.name}
               </h2>
               <p className="text-lg font-bold text-text-primary">
                 <span className="sr-only">{t('price_label')}: </span>

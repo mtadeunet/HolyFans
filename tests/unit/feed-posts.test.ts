@@ -25,12 +25,79 @@
 import { existsSync } from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
+import { NextIntlClientProvider } from 'next-intl';
+import {
+  createElement,
+  type ComponentType,
+  type PropsWithChildren,
+} from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import PostCard from '@/components/feed/post-card';
 import { FEED_POSTS, interleaveInterstitials } from '@/lib/feed-posts';
+import type { Locale } from '@/lib/i18n';
 import { SECTION_KEYS } from '@/lib/site-config';
 import en from '@/messages/en.json';
 import pt from '@/messages/pt.json';
 
 const PUBLIC_DIR = path.join(process.cwd(), 'public');
+
+/**
+ * Decode the small HTML-entity set React may emit inside the caption copy.
+ * The assertion target is the text a browser reads from the HTML, not the
+ * escaping needed to carry it safely inside markup.
+ *
+ * @param value - HTML-encoded caption text extracted from static markup.
+ * @returns The browser-visible caption text.
+ */
+function decodeCaptionEntities(value: string): string {
+  return value
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/**
+ * Render the final-CTA Post Card in one Locale and extract its visible
+ * caption. The component runs with the real message catalogs and real
+ * Product Data; only browser-only effects are absent because static server
+ * rendering never mounts them.
+ *
+ * @param locale - Storefront Locale to provide to next-intl.
+ * @param messages - The complete message catalog for that Locale.
+ * @returns The browser-visible caption text.
+ */
+function renderedClosingCaption(locale: Locale, messages: typeof pt): string {
+  const closingPost = FEED_POSTS.find((post) => post.id === 'post-closing');
+  if (closingPost === undefined) {
+    throw new Error('missing post-closing fixture');
+  }
+  // React 19's `createElement` typing does not merge variadic children
+  // into the provider's required `children` prop. This annotation merely
+  // restates the provider's real runtime contract so the idiomatic
+  // variadic form remains type-safe and lint-clean.
+  const Provider = NextIntlClientProvider as ComponentType<
+    PropsWithChildren<{ locale: Locale; messages: typeof pt }>
+  >;
+  const html = renderToStaticMarkup(
+    createElement(
+      Provider,
+      { locale, messages },
+      createElement(PostCard, {
+        post: closingPost,
+        purchaseSurfaceEnabled: false,
+      })
+    )
+  );
+  const match = html.match(
+    /<p class="text-sm leading-relaxed text-text-primary">([\s\S]*?)<\/p>/
+  );
+  if (match?.[1] === undefined) {
+    throw new Error('caption paragraph missing from rendered PostCard');
+  }
+  return decodeCaptionEntities(match[1]);
+}
 
 describe('FEED_POSTS', () => {
   // Implements ADR 03-002 - "the authored Post Card registry carries
@@ -101,6 +168,38 @@ describe('FEED_POSTS', () => {
       expect(postsPt[post.captionKey]?.caption).toBeTruthy();
     }
   );
+});
+
+/**
+ * Implements ADR 00-004: Commerce and Checkout — Product Data owns EUR
+ * prices and the optional Compare-At Price — and ADR 00-016: Search
+ * Surface — catalog templates must compose with authoritative product
+ * values rather than hard-code them.
+ */
+describe('post-closing caption price composition', () => {
+  it('uses ICU placeholders instead of hard-coded Product Data prices in both Locales', () => {
+    for (const catalog of [pt, en]) {
+      const caption = catalog.feed.posts['post-closing'].caption;
+      expect(caption).toContain('{price}');
+      expect(caption).toContain('{compareAtPrice}');
+      expect(caption).not.toContain('90 €');
+      expect(caption).not.toContain('€90');
+      expect(caption).not.toContain('120 €');
+      expect(caption).not.toContain('€120');
+    }
+  });
+
+  it('renders the owner-approved Portuguese caption byte-identically while deriving prices from PRODUCT', () => {
+    expect(renderedClosingCaption('pt', pt)).toBe(
+      'Edição limitada — oferta de lançamento de 90 € em vez de 120 €. Não perca a oportunidade de ter esta peça exclusiva.'
+    );
+  });
+
+  it('renders the owner-approved English caption byte-identically while deriving prices from PRODUCT', () => {
+    expect(renderedClosingCaption('en', en)).toBe(
+      "Limited edition — launch offer €90 instead of €120. Don't miss the opportunity to own this exclusive piece."
+    );
+  });
 });
 
 // Implements ADR 03-002 - "the scroll inserts one interstitial per

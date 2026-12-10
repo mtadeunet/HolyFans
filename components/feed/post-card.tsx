@@ -1,8 +1,10 @@
 import Image from 'next/image';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { PRODUCT } from '@/lib/constants';
 import type { FeedPost } from '@/lib/feed-posts';
 import { Link } from '@/lib/navigation';
+import { formatInlinePrice } from '@/lib/utils';
 import InteractionRow from './interaction-row';
 import MediaSlot from './media-slot';
 
@@ -110,10 +112,30 @@ export default function PostCard({
 }: PostCardProps) {
   const t = useTranslations('feed');
   const tCommon = useTranslations('common');
+  const locale = useLocale();
+  // Implements ADR 00-004: Commerce and Checkout — prices are owned by
+  // Product Data — and ADR 00-016: Search Surface — catalog templates
+  // must not hard-code product instance values. Catalog captions receive
+  // preformatted locale-aware strings so the owner-approved copy keeps
+  // its exact currency placement and spacing while the numeric facts
+  // remain single-sourced in `PRODUCT`. Extra values are harmless for
+  // captions without price placeholders; the final-CTA template consumes
+  // them. Its ICU select keeps the optional Compare-At Price clause
+  // truthful when Product Data carries no promotion instead of rendering
+  // an empty or invented comparison.
+  const captionValues = {
+    price: formatInlinePrice(PRODUCT.price, PRODUCT.currency, locale),
+    compareAtPrice:
+      PRODUCT.compareAtPrice === undefined
+        ? ''
+        : formatInlinePrice(PRODUCT.compareAtPrice, PRODUCT.currency, locale),
+    hasCompareAtPrice: PRODUCT.compareAtPrice === undefined ? 'false' : 'true',
+  };
   // A `captionOverride` replaces the message lookup entirely — profile
   // posts carry managed-store copy, not `feed.posts` message keys
   // (ADR 03-004). The hooks above stay unconditional.
-  const caption = captionOverride ?? t(`posts.${post.captionKey}.caption`);
+  const caption =
+    captionOverride ?? t(`posts.${post.captionKey}.caption`, captionValues);
 
   return (
     <article
